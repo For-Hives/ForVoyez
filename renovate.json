@@ -1,7 +1,14 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
-	"extends": ["config:base"],
+	"extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
 	"minimumReleaseAge": "3 days",
+	"internalChecksFilter": "strict",
+	"vulnerabilityAlerts": {
+		"enabled": true,
+		"minimumReleaseAge": null,
+		"labels": ["security"]
+	},
+	"osvVulnerabilityAlerts": true,
 	"lockFileMaintenance": {
 		"enabled": true,
 		"automerge": true,
@@ -15,6 +22,17 @@
 			"automerge": true,
 			"automergeType": "pr",
 			"automergeStrategy": "squash"
+		},
+		{
+			"description": "A major version is never merged without a human, whatever the rules above say.",
+			"matchUpdateTypes": ["major"],
+			"automerge": false
+		},
+		{
+			"description": "The workflows pin each action to a commit (helpers:pinGitHubActionDigests keeps the pins). One pull request for all of them: every pull request runs the e2e job and its real OpenAI calls. Actions only: the Node version of setup-node stays in the Node.js pull request, with .nvmrc and @types/node.",
+			"matchManagers": ["github-actions"],
+			"matchDepTypes": ["action"],
+			"groupName": "github-actions"
 		},
 		{
 			"description": "Coolify builds with Nixpacks 1.41.0, whose corepack 0.24.1 cannot start pnpm 11+ (it looks for bin/pnpm.cjs). Hold pnpm majors until the deploy path supports them; the nixpacks-install CI job checks it.",
