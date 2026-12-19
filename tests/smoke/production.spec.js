@@ -11,6 +11,63 @@ test('serves the public landing and its security headers from the production bui
 	expect(response.headers()['x-content-type-options']).toBe('nosniff')
 })
 
+// What the health check of a deploy calls, inside the new container (Coolify
+// keeps the previous container when it fails).
+test('answers the health probe at request time, without a session', async ({ request }) => {
+	const manifest = JSON.parse(readFileSync(path.join(__dirname, '../../.next/prerender-manifest.json'), 'utf8'))
+	expect(Object.keys(manifest.routes)).not.toContain('/api/health')
+
+	const response = await request.get('/api/health', { maxRedirects: 0 })
+	expect(response.status()).toBe(200)
+	expect(response.headers()['cache-control']).toBe('no-store')
+	expect(response.headers()['x-nextjs-cache']).toBeUndefined()
+	// not through the Clerk proxy
+	expect(response.headers()['x-clerk-auth-status']).toBeUndefined()
+	expect(await response.json()).toEqual({ status: 'ok' })
+})
+
+// An update merged on its own must not take a public page down: each one is
+// asked to the built server, started the way production starts it.
+const PUBLIC_PAGES = [
+	['/contact', 'WordPress Plugin Support | ForVoyez'],
+	['/wordpress-plugin', 'WordPress Plugin - AI Alt Text Generator | ForVoyez'],
+	['/app/legals', 'Legal Information - ForVoyez | ForVoyez Dashboard'],
+	['/app/legals/terms', 'Terms of Service | Legal Information - ForVoyez'],
+	['/app/legals/privacy-policy', 'Privacy Policy | Legal Information - ForVoyez'],
+	['/app/legals/legal-notice', 'Legal Notice | Legal Information - ForVoyez'],
+]
+
+for (const [page, title] of PUBLIC_PAGES) {
+	test(`serves the public page ${page} without a server error`, async ({ request }) => {
+		const response = await request.get(page, { maxRedirects: 0 })
+		expect(response.status()).toBe(200)
+		const html = await response.text()
+		expect(html).toContain(`<title>${title}</title>`)
+		expect(html).not.toContain('__next_error__')
+	})
+}
+
+// A page added to the sitemap is covered without touching the list above.
+test('serves every page of the sitemap, and the robots file', async ({ request }) => {
+	const robots = await request.get('/robots.txt')
+	expect(robots.status()).toBe(200)
+	expect(await robots.text()).toContain('Sitemap: https://forvoyez.com/sitemap.xml')
+
+	const sitemap = await request.get('/sitemap.xml')
+	expect(sitemap.status()).toBe(200)
+	const pages = [...(await sitemap.text()).matchAll(/<loc>https:\/\/forvoyez\.com([^<]*)<\/loc>/g)].map(
+		([, page]) => page
+	)
+	expect(pages).toEqual(expect.arrayContaining(['/', ...PUBLIC_PAGES.map(([page]) => page)]))
+
+	const responses = await Promise.all(pages.map(page => request.get(page, { maxRedirects: 0 })))
+	const bodies = await Promise.all(responses.map(response => response.text()))
+	for (const [index, page] of pages.entries()) {
+		expect(responses[index].status(), page).toBe(200)
+		expect(bodies[index], page).not.toContain('__next_error__')
+	}
+})
+
 test('does not cache unauthenticated account data', async ({ request }) => {
 	const response = await request.get('/api/tokens')
 	expect(response.status()).toBe(401)
