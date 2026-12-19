@@ -4,7 +4,9 @@ const { log } = require('../../tests-helpers')
 test.describe('Client Logic Billing Functionality', () => {
 	test.beforeEach('redirect to billing', async ({ page }) => {
 		await page.goto('/app/billing')
-		await expect(page).toHaveURL('/app/billing')
+		// The page leaves by itself as soon as it knows where to send the user (the LemonSqueezy portal,
+		// or /app/plans without a subscription): by the time this runs it may already have left.
+		await expect(page).toHaveURL(/\/app\/(billing|plans)|lemonsqueezy\.com/)
 	})
 
 	test('User is handled appropriately when accessing billing page', async ({ page }) => {
