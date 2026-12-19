@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { getMySubscription, listPlans } from '@/app/actions/app/plans'
 import { CheckoutButtonComponent } from '@/components/Dashboard/CheckoutButton.component'
 import { slug } from '@/helpers/analytics'
+import { safePlanDescription } from '@/helpers/planDescription'
 import { sortPlans } from '@/helpers/sortPlans'
 
 export function RefillPlansComponent() {
@@ -120,7 +121,7 @@ export function RefillPlansComponent() {
 											<p
 												className="mt-4 text-sm leading-6 text-slate-600"
 												dangerouslySetInnerHTML={{
-													__html: tier.description,
+													__html: safePlanDescription(tier.description),
 												}}
 											/>
 											<p className="mt-6 flex items-baseline gap-x-1">
