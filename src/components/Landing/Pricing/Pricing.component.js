@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { listPlans } from '@/app/actions/app/plans'
 import { SkeletonLoaderPricing } from '@/components/Skeletons/SkeletonLoaderPricing'
 import { slug, track } from '@/helpers/analytics'
+import { safePlanDescription } from '@/helpers/planDescription'
 import {
 	formatSaving,
 	getAnnualSaving,
@@ -149,7 +150,7 @@ export function PricingComponent() {
 										</div>
 										<p
 											className="mt-4 text-sm leading-6 text-slate-600"
-											dangerouslySetInnerHTML={{ __html: tier.description }}
+											dangerouslySetInnerHTML={{ __html: safePlanDescription(tier.description) }}
 										/>
 										<p className="mt-6 flex items-baseline gap-x-1">
 											<span className="text-4xl font-bold tracking-tight text-slate-900">
