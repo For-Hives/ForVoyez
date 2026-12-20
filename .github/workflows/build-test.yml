@@ -8,6 +8,12 @@ permissions:
   contents: read
 
 jobs:
+  # Also the rehearsal of a deploy. Production (Coolify, Railpack) installs the
+  # latest Node 24 (.nvmrc) and the pnpm of "packageManager", then runs
+  # `pnpm install --frozen-lockfile`, `pnpm run build` and `pnpm run start`:
+  # the same commands as the install, 'Production Build' and 'Smoke Production
+  # Routes' steps below. Renovate merges minor and patch updates on its own, so
+  # an update that breaks one of them has to fail here.
   unit-test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -55,31 +61,6 @@ jobs:
         run: pnpm exec playwright install --with-deps --only-shell chromium
       - name: 'Smoke Production Routes'
         run: pnpm test:smoke
-
-  nixpacks-install:
-    # Production (Coolify, Nixpacks 1.41.0, NIXPACKS_NODE_VERSION=22) gets the
-    # nodejs_22 of the nixpkgs archive Nixpacks pins for the .nvmrc major (24:
-    # 23f9169c, nodejs_22 = 22.19.0) and installs with corepack 0.24.1, which also
-    # runs the Prisma generate postinstall. Replay that path so a package
-    # manager or a dependency it cannot handle fails here, not on a deploy
-    # (Renovate automerges minor and patch updates).
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Setup Node.js 22.19.0 (the Nixpacks nodejs_22)
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22.19.0
-      - name: Install like Nixpacks (corepack 0.24.1)
-        run: |
-          npm install -g corepack@0.24.1
-          corepack enable
-          pnpm --version
-          pnpm i --frozen-lockfile
 
   test-e2e:
     runs-on: ubuntu-latest
@@ -192,6 +173,9 @@ jobs:
           echo "Application did not start in time"
           docker logs forvoyez-container
           exit 1
+      # the route a deploy health check calls, in the image and with the real environment
+      - name: 'Check the health route'
+        run: curl --fail --silent --show-error http://localhost:3000/api/health
       - name: 'Check Database Connection'
         run: node check-db-connection.js
         env:

@@ -17,6 +17,7 @@
 	},
 	"packageRules": [
 		{
+			"description": "Minor and patch updates of a package in version 1.0 or more merge themselves, once the release is at least 3 days old and the CI is green.",
 			"matchUpdateTypes": ["minor", "patch"],
 			"matchCurrentVersion": "!/^0/",
 			"automerge": true,
@@ -24,8 +25,22 @@
 			"automergeStrategy": "squash"
 		},
 		{
-			"description": "A major version is never merged without a human, whatever the rules above say.",
+			"description": "0.x package: only a patch merges itself. A 0.x minor can break, it waits for a human.",
+			"matchUpdateTypes": ["patch"],
+			"matchCurrentVersion": "/^0/",
+			"automerge": true,
+			"automergeType": "pr",
+			"automergeStrategy": "squash"
+		},
+		{
+			"description": "A major version is never merged without a human, whatever the rules above say: the pull request stays open so the CI says whether it breaks.",
 			"matchUpdateTypes": ["major"],
+			"automerge": false,
+			"addLabels": ["major"]
+		},
+		{
+			"description": "Replacing a package by another one is never merged without a human.",
+			"matchUpdateTypes": ["replacement"],
 			"automerge": false
 		},
 		{
@@ -33,19 +48,6 @@
 			"matchManagers": ["github-actions"],
 			"matchDepTypes": ["action"],
 			"groupName": "github-actions"
-		},
-		{
-			"description": "Coolify builds with Nixpacks 1.41.0, whose corepack 0.24.1 cannot start pnpm 11+ (it looks for bin/pnpm.cjs). Hold pnpm majors until the deploy path supports them; the nixpacks-install CI job checks it.",
-			"matchPackageNames": ["pnpm"],
-			"matchUpdateTypes": ["major"],
-			"enabled": false
-		},
-		{
-			"description": "The nixpacks-install CI job pins the exact Node that Nixpacks 1.41.0 installs in production (NIXPACKS_NODE_VERSION=22 picks nodejs_22 from the frozen nixpkgs archive Nixpacks pins for the .nvmrc major: 22.19.0 with .nvmrc 24). Bump it only together with the production build or .nvmrc, never on its own.",
-			"matchManagers": ["github-actions"],
-			"matchDepNames": ["node"],
-			"matchCurrentValue": "22.19.0",
-			"enabled": false
 		}
 	]
 }
