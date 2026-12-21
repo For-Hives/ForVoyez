@@ -9,6 +9,7 @@ import { getCustomerPortalUrl, getMySubscription, listPlans } from '@/app/action
 import { CheckoutButtonComponent } from '@/components/Dashboard/CheckoutButton.component'
 import { SkeletonLoaderPricing } from '@/components/Skeletons/SkeletonLoaderPricing'
 import { slug, track } from '@/helpers/analytics'
+import { safePlanDescription } from '@/helpers/planDescription'
 import {
 	formatSaving,
 	getAnnualSaving,
@@ -201,7 +202,7 @@ export function ChangingPlansComponent() {
 								<p
 									className="mt-4 text-sm leading-6 text-slate-600"
 									dangerouslySetInnerHTML={{
-										__html: tier.description,
+										__html: safePlanDescription(tier.description),
 									}}
 								/>
 								<p className="mt-6 flex items-baseline gap-x-1">
