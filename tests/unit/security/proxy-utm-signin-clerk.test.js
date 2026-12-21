@@ -196,8 +196,11 @@ describe('a signed-in visitor following the same link', () => {
 		const { privateKey, publicKey } = await generateKeyPair('RS256')
 		const key = { ...(await exportJWK(publicKey)), alg: 'RS256', kid: 'ins_unit_fixture', use: 'sig' }
 		const issuedAt = Math.floor(Date.now() / 1000) - 10
+		// `cat` is the category Clerk stamps on its session tokens: since
+		// @clerk/backend 3.28 a token without it is no longer a session token
+		// (signed out, then a handshake redirect).
 		const token = await new SignJWT({ sid: 'sess_unit_fixture' })
-			.setProtectedHeader({ alg: 'RS256', kid: key.kid })
+			.setProtectedHeader({ alg: 'RS256', kid: key.kid, cat: 'cl_B7d4PD111AAA' })
 			.setSubject('user_unit_fixture')
 			.setIssuer('https://clerk.forvoyez.test')
 			.setIssuedAt(issuedAt)
