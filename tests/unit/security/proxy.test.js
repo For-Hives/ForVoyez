@@ -51,6 +51,20 @@ describe('Clerk proxy matcher', () => {
 		expect(matches(url)).toBe(false)
 	})
 
+	// Only for its size: the proxy does not call Clerk there
+	it.each(['/contact.x', '/_next/foo', '/api/nope', '/contact'])('runs on a POST with a form to %s', url => {
+		for (const headers of [{ 'content-type': 'multipart/form-data; boundary=x' }, { 'next-action': 'abc123' }]) {
+			expect(unstable_doesMiddlewareMatch({ url: `http://localhost${url}`, headers, config })).toBe(true)
+		}
+	})
+
+	it('leaves /api/describe to its own limit, and the JSON of the webhook alone', () => {
+		const image = { 'content-type': 'multipart/form-data; boundary=x' }
+		const json = { 'content-type': 'application/json' }
+		expect(unstable_doesMiddlewareMatch({ url: 'http://localhost/api/describe', headers: image, config })).toBe(false)
+		expect(unstable_doesMiddlewareMatch({ url: 'http://localhost/api/webhook', headers: json, config })).toBe(false)
+	})
+
 	// Clerk's auth() and currentUser() throw when the proxy did not run
 	it('no API route uses Clerk', () => {
 		const apiDir = path.resolve(__dirname, '../../../src/app/api')

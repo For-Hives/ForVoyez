@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { alertAiFailure, blockingAiFailure, TestingExports } from '@/services/opsAlert.service'
+import { alertAiFailure, alertContactFailure, blockingAiFailure, TestingExports } from '@/services/opsAlert.service'
 
 describe('blockingAiFailure', () => {
 	it('flags the errors no retry fixes', () => {
@@ -17,7 +17,7 @@ describe('blockingAiFailure', () => {
 	})
 })
 
-describe('alertAiFailure', () => {
+describe('alerts on Discord', () => {
 	const fetchMock = vi.fn()
 
 	beforeEach(() => {
@@ -52,5 +52,22 @@ describe('alertAiFailure', () => {
 	it('never throws when Discord fails', async () => {
 		fetchMock.mockRejectedValue(new Error('network down'))
 		await expect(alertAiFailure('invalid_api_key')).resolves.toBe(false)
+	})
+
+	it('sends nothing for an unknown OpenAI error', async () => {
+		expect(await alertAiFailure('rate_limit_exceeded')).toBe(false)
+		expect(fetchMock).not.toHaveBeenCalled()
+	})
+
+	it('reports a lost contact message once an hour, apart from the OpenAI alerts', async () => {
+		const t0 = 1_000_000
+		expect(await alertAiFailure('invalid_api_key', {}, t0)).toBe(true)
+		expect(await alertContactFailure({ name: 'Error', status: 401 }, t0)).toBe(true)
+		expect(await alertContactFailure({ name: 'Error', status: 401 }, t0 + 59 * 60_000)).toBe(false)
+		expect(fetchMock).toHaveBeenCalledTimes(2)
+		const { content } = JSON.parse(fetchMock.mock.calls[1][1].body)
+		expect(content).toContain('formulaire de contact')
+		expect(content).toContain('`401`')
+		expect(await alertContactFailure({}, t0 + 61 * 60_000)).toBe(true)
 	})
 })

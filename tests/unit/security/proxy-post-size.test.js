@@ -58,4 +58,15 @@ describe('size of a POST to a page', () => {
 
 		expect(response.status).toBe(200)
 	})
+
+	// These addresses are not pages: the matcher brings them here for this limit
+	// alone (tests/smoke/post-size.spec.js checks it on the build).
+	it.each(['/contact.x', '/_next/foo', '/api/nope'])('refuses more than 1 MB on %s, without Clerk', async path => {
+		const big = await proxy(post(path, { 'content-length': String(MB + 1), 'content-type': 'multipart/form-data' }), {})
+		const small = await proxy(post(path, { 'content-length': '2000', 'content-type': 'multipart/form-data' }), {})
+
+		expect(big.status).toBe(413)
+		expect(small.headers.get('x-middleware-next')).toBe('1')
+		expect(clerk.reached).toBe(0)
+	})
 })

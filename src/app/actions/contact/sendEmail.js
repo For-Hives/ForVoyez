@@ -1,6 +1,8 @@
 'use server'
 import { headers } from 'next/headers'
 import { createRateLimiter } from '@/helpers/rateLimit'
+import { logger } from '@/services/logger.service'
+import { alertContactFailure } from '@/services/opsAlert.service'
 
 const formData = require('form-data')
 const Mailgun = require('mailgun.js')
@@ -88,6 +90,10 @@ export async function sendEmail(data) {
 
 		return { success: true, status: 200 }
 	} catch (error) {
+		// The status and the name only: the error can quote the message or the
+		// address of the visitor.
+		logger.error('Contact message not sent:', error?.status, error?.name)
+		void alertContactFailure({ name: error?.name, status: error?.status })
 		return {
 			details:
 				'An error occurred while sending the email. Please try again later. If the problem persists, please contact the website administrator. ' +
