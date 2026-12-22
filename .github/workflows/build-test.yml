@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   # Also the rehearsal of a deploy. Production (Coolify, Railpack) installs the
-  # latest Node 24 (.nvmrc) and the pnpm of "packageManager", then runs
+  # latest Node 26 (.nvmrc) and the pnpm of "packageManager", then runs
   # `pnpm install --frozen-lockfile`, `pnpm run build` and `pnpm run start`:
   # the same commands as the install, 'Production Build' and 'Smoke Production
   # Routes' steps below. Renovate merges minor and patch updates on its own, so
@@ -36,7 +36,7 @@ jobs:
       - name: 'Install Node'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.x'
       # pnpm version comes from the "packageManager" field of package.json
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -97,7 +97,7 @@ jobs:
       - name: 'Set up Node.js'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.x'
       # pnpm version comes from the "packageManager" field of package.json
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: 'Install Dependencies'

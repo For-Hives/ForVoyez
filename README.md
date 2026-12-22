@@ -36,11 +36,11 @@ To get started with ForVoyez, follow these steps:
 To run the ForVoyez project locally, ensure you have the following dependencies installed:
 
 - Node.js:
-  - v24 recommended (v24.15 or higher), as in the Docker image and CI.
+  - v26 recommended, as in production, the Docker image and CI.
   - v22.22.2 or higher (or v24.15 or higher) for the development tooling: the unit tests (jsdom 30) and the pre-commit hook (lint-staged 17) need it.
   - v22.12 or higher is enough to build and run the app (`pnpm build`, `pnpm start`); `pnpm prisma:seed` and `node check-db-connection.js` load the generated TypeScript Prisma client directly and need v22.18 or higher.
-  - `.nvmrc` pins major 24 for the Railpack build on Coolify, which installs the latest Node 24 at each deploy; a `RAILPACK_NODE_VERSION` variable on the Coolify app overrides it.
-- pnpm (the version pinned in `package.json` `packageManager`, enable it with `corepack enable`). On Node 22.12 and 22.13, the bundled corepack cannot fetch pnpm (`Error: Cannot find matching keyid`): run `npm i -g corepack@latest` first.
+  - `.nvmrc` pins major 26 for the Railpack build on Coolify, which installs the latest Node 26 at each deploy; a `RAILPACK_NODE_VERSION` variable on the Coolify app overrides it.
+- pnpm (the version pinned in `package.json` `packageManager`, enable it with `corepack enable`; Node 25 and later no longer ship corepack: run `npm i -g corepack@latest` first). On Node 22.12 and 22.13, the bundled corepack cannot fetch pnpm (`Error: Cannot find matching keyid`): run `npm i -g corepack@latest` first.
 - PostgreSQL (v16.x or higher)
 
 ## Development
