@@ -19,6 +19,9 @@ module.exports = defineConfig({
 			// Anonymous HTTP smoke tests use fixture keys, never a live Clerk account.
 			NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_test_${Buffer.from('smoke.clerk.accounts.dev$').toString('base64')}`,
 			CLERK_SECRET_KEY: 'sk_test_forvoyez_anonymous_smoke_fixture',
+			// As in production: our own sign-in page. Without it, the links to /app
+			// make the browser contact the account portal of the fixture instance.
+			NEXT_PUBLIC_CLERK_SIGN_IN_URL: '/sign-in',
 		},
 	},
 })
