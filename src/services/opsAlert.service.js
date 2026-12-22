@@ -1,8 +1,9 @@
 import { logger } from '@/services/logger.service'
 
 // Discord alert to the team when OpenAI stops answering for a reason only a
-// human can fix (no credit left, key revoked). The webhook comes from the
-// OPS_DISCORD_WEBHOOK_URL env var; without it nothing is sent.
+// human can fix (no credit left, key revoked), or when a message of the contact
+// form is lost. The webhook comes from the OPS_DISCORD_WEBHOOK_URL env var;
+// without it nothing is sent.
 
 // One message per alert kind per hour and per process: a customer retrying
 // in a loop must not flood the channel.
@@ -26,23 +27,48 @@ export function blockingAiFailure({ errorCode, errorType, statusCode }) {
 	return null
 }
 
+/** Alerts about an OpenAI error of `blockingAiFailure`. Never throws, see postAlert. */
+export async function alertAiFailure(kind, details = {}, now = Date.now()) {
+	if (!(kind in BLOCKING_CODES)) return false
+	return await postAlert(
+		kind,
+		[
+			`🚨 **ForVoyez : les descriptions d'images échouent** (\`${kind}\`)`,
+			BLOCKING_CODES[kind],
+			details.model ? `Modèle : \`${details.model}\`` : null,
+			'Les crédits des clients sont remboursés. Prochaine alerte au plus tôt dans une heure.',
+		],
+		now
+	)
+}
+
+/**
+ * Alerts about a contact message Mailgun did not take. Only the status and the
+ * name of the error: nothing of the visitor. Never throws, see postAlert.
+ */
+export async function alertContactFailure({ status, name } = {}, now = Date.now()) {
+	return await postAlert(
+		'contact_email',
+		[
+			"🚨 **ForVoyez : un message du formulaire de contact n'est pas parti**",
+			`Réponse de Mailgun : \`${status ?? 'aucune'}\` (\`${name ?? 'Error'}\`). Vérifier MAILGUN_API_KEY et MAILGUN_DOMAIN sur Coolify.`,
+			"Le visiteur a vu un message d'erreur. Prochaine alerte au plus tôt dans une heure.",
+		],
+		now
+	)
+}
+
 /**
  * Posts the alert to Discord, at most once an hour per kind. Never throws:
- * the customer's request must fail the same way with or without the alert.
+ * the visitor's request must fail the same way with or without the alert.
  */
-export async function alertAiFailure(kind, details = {}, now = Date.now()) {
+async function postAlert(kind, lines, now) {
 	const url = process.env.OPS_DISCORD_WEBHOOK_URL?.trim()
-	if (!(url && kind in BLOCKING_CODES)) return false
+	if (!url) return false
 	const last = lastSentAt.get(kind)
 	if (last !== undefined && now - last < ALERT_INTERVAL_MS) return false
 	lastSentAt.set(kind, now)
 
-	const lines = [
-		`🚨 **ForVoyez : les descriptions d'images échouent** (\`${kind}\`)`,
-		BLOCKING_CODES[kind],
-		details.model ? `Modèle : \`${details.model}\`` : null,
-		'Les crédits des clients sont remboursés. Prochaine alerte au plus tôt dans une heure.',
-	]
 	try {
 		const response = await fetch(url, {
 			body: JSON.stringify({ allowed_mentions: { parse: [] }, content: lines.filter(Boolean).join('\n') }),
