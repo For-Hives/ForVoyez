@@ -2,7 +2,18 @@ const { expect, test } = require('../../auth/fixtures')
 const { log } = require('../../tests-helpers')
 
 test.describe('Usage Functionality', () => {
+	let sendData
+
 	test.beforeEach('redirect to usage', async ({ page }) => {
+		// The data comes from server actions (POST to the page). They wait for the
+		// test: a fast server answers before the skeleton can be looked at.
+		const skeletonSeen = new Promise(resolve => {
+			sendData = resolve
+		})
+		await page.route('**/app/usage', async route => {
+			if (route.request().method() === 'POST') await skeletonSeen
+			await route.continue()
+		})
 		await page.goto('/app/usage')
 	})
 
@@ -13,6 +24,7 @@ test.describe('Usage Functionality', () => {
 		const skeletonLoader = page.locator('[data-testid="skeleton-loader"]')
 		log('Checking presence of loading skeleton')
 		await expect(skeletonLoader).toBeVisible()
+		sendData()
 
 		// Wait for the data to be loaded or the no data message to be displayed
 		log('Waiting for usage data or no data message to be displayed')

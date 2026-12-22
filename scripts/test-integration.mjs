@@ -4,6 +4,9 @@ import { promisify } from 'node:util'
 const execute = promisify(execFile)
 const container = `forvoyez-tests-${process.pid}`
 const image = 'postgres:18-alpine'
+// Other arguments go to the test runner: `pnpm test:smoke pages.spec.js --repeat-each=5`
+const smoke = process.argv.includes('--smoke')
+const runnerArgs = process.argv.slice(2).filter(argument => argument !== '--smoke')
 
 async function ready(attempt = 0) {
 	try {
@@ -56,15 +59,16 @@ try {
 		process.stderr.write(output.stderr)
 	}
 	await run(['exec', 'prisma', 'migrate', 'deploy'])
-	if (!process.argv.includes('--smoke')) {
-		await run(['prisma:seed'])
-		await run(['exec', 'node', 'check-db-connection.js'])
-	}
-	await run(
-		process.argv.includes('--smoke')
-			? ['exec', 'playwright', 'test', '--config', 'playwright.smoke.config.js']
-			: ['exec', 'vitest', 'run', '--config', 'vitest.integration.config.mjs']
-	)
+	// The smoke tests need the plans: the home page shows them with their price.
+	await run(['prisma:seed'])
+	if (!smoke) await run(['exec', 'node', 'check-db-connection.js'])
+	await run([
+		'exec',
+		...(smoke
+			? ['playwright', 'test', '--config', 'playwright.smoke.config.js']
+			: ['vitest', 'run', '--config', 'vitest.integration.config.mjs']),
+		...runnerArgs,
+	])
 } catch (error) {
 	process.stderr.write(error.stdout ?? '')
 	process.stderr.write(error.stderr ?? '')

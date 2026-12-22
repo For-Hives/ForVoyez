@@ -2,52 +2,28 @@
 // per page. They are saved to e2e-screenshots/<account>/<page>.png (CI uploads
 // the folder as the `e2e-screenshots` artifact) and attached to the report.
 // The account comes from the Playwright project (see auth/fixtures.js).
+// Each page also fails on an uncaught exception, a 5xx answer of our server or
+// a broken image. Not on a console message: the development instance of Clerk
+// writes some.
 const path = require('node:path')
 const fs = require('node:fs')
 
 const { expect, test } = require('./auth/fixtures')
+const { BILLING_PAGE, DASHBOARD_PAGES } = require('./dashboard-pages')
+const { expectImagesLoaded, MOBILE, scrollThrough, watchPage } = require('../page-checks')
 
 const SCREENSHOTS_DIR = path.resolve(__dirname, '../../e2e-screenshots')
 
-// Each page with what shows it is rendered (role and label selectors, with
-// generous timeouts: the data comes from server actions after the load).
-const PAGES = [
-	{
-		ready: page =>
-			page.getByRole('heading', {
-				name: 'Your ForVoyez account',
-				level: 1,
-			}),
-		name: 'dashboard',
-		path: '/app',
-	},
-	{
-		ready: page => page.getByRole('button', { name: 'Add token' }),
-		path: '/app/tokens',
-		name: 'tokens',
-	},
-	{
-		ready: page => page.getByRole('button', { name: 'Analyze your image' }),
-		path: '/app/playground',
-		name: 'playground',
-	},
-	{
-		ready: page => page.getByTestId('usage-chart-container').or(page.getByTestId('no-usage-data')).first(),
-		path: '/app/usage',
-		name: 'usage',
-	},
-	{
-		ready: page => page.locator('[data-testid^="plan-"]').first(),
-		path: '/app/plans',
-		name: 'plans',
-	},
-]
+function describeDashboardScreenshots(account, { mobile = false } = {}) {
+	const suffix = mobile ? '-mobile' : ''
 
-function describeDashboardScreenshots(account) {
-	test.describe(`Dashboard screenshots (${account} account)`, () => {
-		for (const { path: url, ready, name } of PAGES) {
-			test(`${url}`, async ({ page }, testInfo) => {
+	test.describe(`Dashboard screenshots (${account} account${mobile ? ', mobile' : ''})`, () => {
+		if (mobile) test.use(MOBILE)
+
+		for (const { path: url, ready, name } of DASHBOARD_PAGES) {
+			test(`${url}`, async ({ page, baseURL }, testInfo) => {
 				test.setTimeout(90_000)
+				const problems = watchPage(page, baseURL)
 
 				await page.goto(url)
 				await expect(page).toHaveURL(url)
@@ -55,7 +31,11 @@ function describeDashboardScreenshots(account) {
 				// let the charts and the transitions settle
 				await page.waitForTimeout(1500)
 
-				await saveScreenshot(page, testInfo, account, name)
+				await saveScreenshot(page, testInfo, account, `${name}${suffix}`)
+
+				await scrollThrough(page)
+				await expectImagesLoaded(page)
+				expect(problems).toEqual([])
 			})
 		}
 
@@ -64,8 +44,9 @@ function describeDashboardScreenshots(account) {
 		// portal otherwise. That portal is a third-party page with the account's
 		// billing details: the navigation to it is blocked and recorded, and the
 		// screenshot shows our page.
-		test('/app/billing', async ({ page }, testInfo) => {
+		test(BILLING_PAGE, async ({ page, baseURL }, testInfo) => {
 			test.setTimeout(90_000)
+			const problems = watchPage(page, baseURL)
 			let portalHost = null
 			await page.route(/lemonsqueezy\.com/, route => {
 				portalHost = new URL(route.request().url()).host
@@ -74,7 +55,7 @@ function describeDashboardScreenshots(account) {
 
 			// No wait on the billing heading: the redirect can happen before it
 			// renders (it made this test flaky for the account without customer).
-			await page.goto('/app/billing')
+			await page.goto(BILLING_PAGE)
 			await expect
 				.poll(() => portalHost !== null || page.url().includes('/app/plans'), {
 					timeout: 45_000,
@@ -89,7 +70,9 @@ function describeDashboardScreenshots(account) {
 				description: portalHost ? `redirect to ${portalHost} (blocked)` : page.url(),
 				type: 'billing',
 			})
-			await saveScreenshot(page, testInfo, account, 'billing')
+			await saveScreenshot(page, testInfo, account, `billing${suffix}`)
+			await expectImagesLoaded(page)
+			expect(problems).toEqual([])
 		})
 	})
 }
