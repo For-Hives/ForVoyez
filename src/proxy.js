@@ -1,4 +1,5 @@
 import { clerkMiddleware } from '@clerk/nextjs/server'
+import { NextResponse } from 'next/server'
 
 // Preserve the case-insensitive prefix matching of the former Clerk route matcher.
 const PROTECTED_ROUTE = /^\/app/i
@@ -19,6 +20,11 @@ const CAMPAIGN_VALUE = /^[A-Za-z0-9._~-]{1,100}$/
 const LARGE_POST_ROUTE = /^\/app\/playground\/?$/i
 const MAX_POST_BYTES = 1024 * 1024
 
+// The addresses the first matcher of `config` leaves out: the API, the files and
+// `_next`. A POST that calls a server action reaches the proxy there too, for its
+// size alone: Clerk still does not run on them.
+const NOT_A_PAGE = /^\/(api\/|api$|.*\..*|_next)/
+
 const isProtectedRoute = req => PROTECTED_ROUTE.test(req.nextUrl.pathname)
 const isLegals = req => LEGAL_ROUTE.test(req.nextUrl.pathname)
 
@@ -37,6 +43,7 @@ function isOversizedPost(req) {
 
 export default async function proxy(request, event) {
 	if (isOversizedPost(request)) return new Response(null, { status: 413 })
+	if (request.method === 'POST' && NOT_A_PAGE.test(request.nextUrl.pathname)) return NextResponse.next()
 
 	const response = await clerkProxy(request, event)
 	if (isPageVisit(request) && isProtectedRoute(request) && !isLegals(request)) showCampaignOnSignIn(response)
@@ -89,5 +96,18 @@ export const config = {
 	// HMAC or a shared secret, and never call Clerk: running Clerk there only
 	// made it try to verify our API keys as Clerk session tokens (a JWKS fetch
 	// on every request, 2-4 s when Clerk is slow or unreachable).
-	matcher: ['/((?!api/|api$|.*\\..*|_next).*)', '/', '/trpc(.*)'],
+	//
+	// The last two are for the size limit: Next reads the body of a server action
+	// (multipart, or with the Next-Action header) at any address, even one that
+	// does not exist. /api/describe is left out, it has its own limit of 11 MB.
+	matcher: [
+		'/((?!api/|api$|.*\\..*|_next).*)',
+		'/',
+		'/trpc(.*)',
+		{
+			has: [{ key: 'content-type', type: 'header', value: 'multipart/form-data.*' }],
+			source: '/((?!api/describe$).*)',
+		},
+		{ has: [{ key: 'next-action', type: 'header' }], source: '/((?!api/describe$).*)' },
+	],
 }
