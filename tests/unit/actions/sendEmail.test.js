@@ -9,7 +9,12 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { logger } from '@/services/logger.service'
+import { TestingExports } from '@/services/opsAlert.service'
+
 const require = createRequire(import.meta.url)
+const WEBHOOK = 'https://discord.example/webhook'
+const realFetch = globalThis.fetch
 
 const API_KEY = 'key-test-not-a-real-mailgun-key'
 const DOMAIN = 'mg.example.test'
@@ -137,6 +142,30 @@ describe('sendEmail (mailgun.js 14)', () => {
 		expect(result).toEqual({ success: true, status: 200 })
 		const fields = await formFields(requests[0])
 		expect(fields).not.toHaveProperty('h:Reply-To')
+	})
+
+	it('logs and reports a refusal of Mailgun, without a word of the visitor', async () => {
+		answer = { body: { message: `Forbidden: ${CONTACT.email} ${CONTACT.message}` }, status: 401 }
+		const alert = vi.fn().mockResolvedValue({ ok: true, status: 204 })
+		const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+		vi.stubGlobal('fetch', (url, init) => (url === WEBHOOK ? alert(url, init) : realFetch(url, init)))
+		vi.stubEnv('OPS_DISCORD_WEBHOOK_URL', WEBHOOK)
+		TestingExports.reset()
+		try {
+			expect(await sendEmail(CONTACT)).toMatchObject({ success: false, status: 401 })
+
+			expect(log).toHaveBeenCalledWith('Contact message not sent:', 401, 'Error')
+			expect(alert).toHaveBeenCalledTimes(1)
+			const told = JSON.stringify([log.mock.calls, alert.mock.calls])
+			expect(told).toContain('401')
+			for (const personal of ['jane', 'Doe', '10,000 images', 'Enterprise plan', 'Acme']) {
+				expect(told).not.toContain(personal)
+			}
+		} finally {
+			log.mockRestore()
+			vi.unstubAllGlobals()
+			vi.stubEnv('OPS_DISCORD_WEBHOOK_URL', '')
+		}
 	})
 
 	it('returns the Mailgun status when Mailgun refuses the message', async () => {
