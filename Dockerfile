@@ -8,12 +8,16 @@ ENV PATH="$PNPM_HOME:$PATH"
 WORKDIR /usr/src/app
 
 # pnpm version is pinned by the "packageManager" field of package.json;
-# download it at build time so `pnpm run launch` needs no network at start
+# download it at build time so `pnpm run launch` needs no network at start:
+# corepack fetches the package, the first run of pnpm fetches its binary
 RUN npm install -g corepack@latest && corepack enable
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+# since v11, `pnpm run` installs first when node_modules looks out of date;
+# here the dependencies only come from the install stage
+ENV pnpm_config_verify_deps_before_run=false
 RUN apt update && apt install -y openssl
 COPY package.json /tmp/corepack/
-RUN cd /tmp/corepack && corepack install
+RUN cd /tmp/corepack && corepack install && pnpm --version
 
 # install dependencies into temp directory
 # this will cache them and speed up future builds
@@ -22,7 +26,7 @@ FROM base AS install
 RUN mkdir -p /tmp/dev
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml /tmp/dev/
-RUN cd /tmp/dev && pnpm install --frozen-lockfile  --verbose --ignore-scripts
+RUN cd /tmp/dev && pnpm install --frozen-lockfile --ignore-scripts
 
 # install with --production (exclude devDependencies)
 RUN mkdir -p /tmp/prod
