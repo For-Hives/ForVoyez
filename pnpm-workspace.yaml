@@ -2,12 +2,12 @@
 # what Renovate cannot check: its lock file maintenance lets pnpm do the resolving.
 minimumReleaseAge: 4320
 
-onlyBuiltDependencies:
-  - "@clerk/shared"
-  - "@prisma/client"
-  - "@prisma/engines"
-  - prisma
-  - sharp
+allowBuilds:
+  "@clerk/shared": true
+  "@prisma/client": true
+  "@prisma/engines": true
+  prisma: true
+  sharp: true
 
 overrides:
   "@types/react": 19.3.4
