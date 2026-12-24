@@ -39,9 +39,7 @@ export async function createToken(input) {
 			expiredAt: token.expiredAt,
 			name: token.name,
 			userId: userId,
-			// still written so that the previous version of the app, if we have to
-			// go back to it, knows the keys created in the meantime
-			jwt: jwt,
+			// never the key itself
 			jwtHash: hashApiKey(jwt),
 			jwtPreview: jwt_shortened,
 		},
@@ -75,7 +73,7 @@ export async function deleteToken(tokenId) {
 			userId,
 			id: tokenId,
 		},
-		// not the whole row: it holds the key
+		// not the whole row: the hash stays on the server
 		select: { id: true },
 	})
 }
@@ -93,9 +91,9 @@ export async function getAllToken() {
 		},
 	})
 
-	// the preview only: neither the key nor its hash goes to the browser
-	return result.map(({ jwt, jwtHash, jwtPreview, ...token }) => ({
+	// the preview only: the hash does not go to the browser
+	return result.map(({ jwtHash, jwtPreview, ...token }) => ({
 		...token,
-		jwt: jwtPreview ?? previewApiKey(jwt),
+		jwt: jwtPreview ?? '',
 	}))
 }

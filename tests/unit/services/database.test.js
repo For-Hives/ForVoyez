@@ -492,11 +492,11 @@ describe('Database Service', () => {
 			expect(prisma.token.findUnique.mock.calls).toEqual([[{ where: { jwtHash: hashApiKey('jwt') } }]])
 		})
 
-		it('should still find a key stored without its hash', async () => {
-			const token = { expiredAt: future, userId: 'user123', id: 't1' }
-			prisma.token.findUnique.mockImplementation(async ({ where }) => (where.jwt === 'jwt' ? token : null))
+		it('should never look for a key by its value', async () => {
+			prisma.token.findUnique.mockResolvedValue(null)
 
-			await expect(findActiveApiToken('jwt', 'user123')).resolves.toBe(token)
+			await expect(findActiveApiToken('jwt', 'user123')).resolves.toBeNull()
+			expect(prisma.token.findUnique.mock.calls).toEqual([[{ where: { jwtHash: hashApiKey('jwt') } }]])
 		})
 
 		it('should return null for a deleted, foreign or expired token', async () => {
