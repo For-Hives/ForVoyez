@@ -192,8 +192,8 @@ importers:
   .:
     dependencies:
       '@ai-sdk/openai':
-        specifier: 4.0.143
-        version: 4.0.143(zod@4.6.7)
+        specifier: 4.0.144
+        version: 4.0.144(zod@4.6.7)
       '@clerk/nextjs':
         specifier: 7.15.3
         version: 7.15.3(next@16.5.3(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -354,8 +354,8 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
-  '@ai-sdk/openai@4.0.143':
-    resolution: {integrity: sha512-oOTeHQ2GNw4BoIvi8KbvrLWt6AsnB+n5cZnilH+XemARfMCUSQ/nutO6H2RVrDGc+DMAH0OAQT//9hBpRR9Buw==}
+  '@ai-sdk/openai@4.0.144':
+    resolution: {integrity: sha512-h7jr9xOYoj9Q1BfWyby3m7cxq9Ir/NpwI0fcfIqiGvMhdGXlxvj0e1MqEmX94rSQDYGg7QFuONfUAHMiJW7Sfg==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
@@ -3106,10 +3106,10 @@ snapshots:
       '@vercel/oidc': 6.0.4
       zod: 4.6.7
 
-  '@ai-sdk/openai@4.0.143(zod@4.6.7)':
+  '@ai-sdk/openai@4.0.144(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.43
-      '@ai-sdk/provider-utils': 5.0.98(zod@4.6.7)
+      '@ai-sdk/provider-utils': 5.0.99(zod@4.6.7)
       zod: 4.6.7
 
   '@ai-sdk/provider-utils@5.0.98(zod@4.6.7)':
