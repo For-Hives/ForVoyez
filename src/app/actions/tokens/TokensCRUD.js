@@ -2,6 +2,7 @@
 
 import { auth } from '@clerk/nextjs/server'
 
+import { hashApiKey, previewApiKey } from '@/helpers/apiKey'
 import { requireRow } from '@/helpers/requireRow'
 import { parseTokenInput, requireTokenId } from '@/helpers/tokenInput'
 import { generateJwt } from '@/services/jwt.service'
@@ -32,7 +33,7 @@ export async function createToken(input) {
 		userId: userId,
 	})
 
-	const jwt_shortened = truncateToken(jwt)
+	const jwt_shortened = previewApiKey(jwt)
 
 	const result = await db.orm.public.Token.create({
 		// the browser sends ISO dates, Prisma 8 only takes Date objects
@@ -40,10 +41,15 @@ export async function createToken(input) {
 		expiredAt: new Date(token.expiredAt),
 		name: token.name,
 		userId: userId,
+		// still written so that the previous version of the app, if we have to
+		// go back to it, knows the keys created in the meantime
 		jwt: jwt,
+		jwtHash: hashApiKey(jwt),
+		jwtPreview: jwt_shortened,
 	})
 
-	return { ...result, jwt_shortened }
+	// the only time the full key leaves the server
+	return { id: result.id, jwt, jwt_shortened }
 }
 
 export async function deleteToken(tokenId) {
@@ -61,7 +67,8 @@ export async function deleteToken(tokenId) {
 		throw new Error('You do not have permission to delete this token')
 	}
 
-	return requireRow(await db.orm.public.Token.where({ userId, id: tokenId }).deleteFirst(), 'Token')
+	// the id only, not the whole row: it holds the key
+	return requireRow(await db.orm.public.Token.where({ userId, id: tokenId }).select('id').deleteFirst(), 'Token')
 }
 
 export async function getAllToken() {
@@ -73,14 +80,9 @@ export async function getAllToken() {
 
 	const result = await db.orm.public.Token.where({ userId }).all()
 
-	return result.map(token => ({
+	// the preview only: neither the key nor its hash goes to the browser
+	return result.map(({ jwt, jwtHash, jwtPreview, ...token }) => ({
 		...token,
-		jwt: truncateToken(token.jwt),
+		jwt: jwtPreview ?? previewApiKey(jwt),
 	}))
-}
-
-function truncateToken(token) {
-	if (!token) return ''
-	// 	slice, and return the first 5 characters of the token string, then append '...', terminating the string with the 5 last characters.
-	return `${token.slice(0, 5)}*****${token.slice(-5)}`
 }

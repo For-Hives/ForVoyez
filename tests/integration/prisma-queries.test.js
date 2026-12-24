@@ -173,8 +173,10 @@ describe('API keys', () => {
 		const createdAt = new Date().toISOString()
 		const expiredAt = new Date(Date.now() + HOUR).toISOString()
 		const token = await createToken({ name: 'Site', createdAt, expiredAt })
-		expect(token.createdAt).toEqual(new Date(createdAt))
-		expect(token.expiredAt).toEqual(new Date(expiredAt))
+		expect(await Token.where({ id: token.id }).first()).toMatchObject({
+			createdAt: new Date(createdAt),
+			expiredAt: new Date(expiredAt),
+		})
 
 		const [listed] = await getAllToken()
 		expect(listed).toMatchObject({ jwt: token.jwt_shortened, name: 'Site', id: token.id })

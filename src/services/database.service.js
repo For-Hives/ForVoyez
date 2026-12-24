@@ -2,6 +2,7 @@
 // 'use server'): client components go through the dedicated, auth-checked
 // actions in `src/app/actions/app/` instead of importing it.
 import { auth } from '@clerk/nextjs/server'
+import { hashApiKey } from '@/helpers/apiKey'
 import { DescriptionTooLongError } from '@/helpers/describeInput'
 import { forEachInSequence } from '@/helpers/forEachInSequence'
 import { createRateLimiter } from '@/helpers/rateLimit'
@@ -99,6 +100,16 @@ export async function chargeOneCredit(userId, { tokenId = null, reason }, work) 
 	return result
 }
 
+// The Token row of an API key, found by its hash. A key without a hash was
+// created by the previous version of the app while this one was being deployed:
+// it is found by its value, as before.
+async function findTokenByKey(jwt, client = db) {
+	return (
+		(await client.orm.public.Token.where({ jwtHash: hashApiKey(jwt) }).first()) ??
+		(await client.orm.public.Token.where({ jwt }).first())
+	)
+}
+
 // Function to find the API token behind a verified JWT. Returns the Token row
 // only if it still exists (not deleted from the dashboard), belongs to
 // `userId` and has not expired; null otherwise.
@@ -107,7 +118,7 @@ export async function findActiveApiToken(jwt, userId) {
 		return null
 	}
 
-	const token = await db.orm.public.Token.where({ jwt }).first()
+	const token = await findTokenByKey(jwt)
 
 	if (!token || token.userId !== userId) {
 		return null
@@ -365,7 +376,7 @@ export async function updateCredits(userId, credits, tokenJwt, reason, client = 
 
 	let token = null
 	if (tokenJwt) {
-		token = await client.orm.public.Token.where({ jwt: tokenJwt }).first()
+		token = await findTokenByKey(tokenJwt, client)
 	}
 
 	await client.orm.public.Usage.create({

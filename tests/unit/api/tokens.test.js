@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GET } from '@/app/api/tokens/route'
+import { hashApiKey } from '@/helpers/apiKey'
 
 import { verifyJwt } from '@/services/jwt.service'
 
@@ -70,7 +71,7 @@ describe('GET /api/tokens', () => {
 
 		expect(response.status).toBe(200)
 		expect(prisma.token.findUnique).toHaveBeenCalledWith({
-			where: { jwt: JWT },
+			where: { jwtHash: hashApiKey(JWT) },
 		})
 		expect(await response.json()).toEqual({
 			user: {

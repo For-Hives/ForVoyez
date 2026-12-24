@@ -437,7 +437,21 @@
                 }
               },
               "jwt": {
-                "nullable": false,
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "jwtHash": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "jwtPreview": {
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -504,6 +518,12 @@
                 },
                 "jwt": {
                   "column": "jwt"
+                },
+                "jwtHash": {
+                  "column": "jwtHash"
+                },
+                "jwtPreview": {
+                  "column": "jwtPreview"
                 },
                 "name": {
                   "column": "name"
@@ -1209,7 +1229,17 @@
                 "jwt": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
+                  "nullable": true
+                },
+                "jwtHash": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "jwtPreview": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "name": {
                   "codecId": "pg/text@1",
@@ -1246,6 +1276,13 @@
                 }
               ],
               "indexes": [
+                {
+                  "columns": [
+                    "jwtHash"
+                  ],
+                  "name": "Token_jwtHash_key",
+                  "unique": true
+                },
                 {
                   "columns": [
                     "jwt"
@@ -1545,7 +1582,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "f9dc230d0a780be81a5d5a70db6a667bd64657223e6b67fd0fe81660081539a5"
+    "storageHash": "765a6c299cef9fc208096475a3102818aa97839a4a3dfba6f3ebb25329d413cd"
   },
   "execution": {
     "executionHash": "228eb7becc2248b10b91814da976903d01cd473997b54a8f3443c5c02522c074",

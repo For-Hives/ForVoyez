@@ -1,5 +1,6 @@
 import * as clerk from '@clerk/nextjs/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { hashApiKey } from '@/helpers/apiKey'
 import { DescriptionTooLongError } from '@/helpers/describeInput'
 import {
 	chargeOneCredit,
@@ -488,9 +489,14 @@ describe('Database Service', () => {
 			prisma.token.findUnique.mockResolvedValue(token)
 
 			await expect(findActiveApiToken('jwt', 'user123')).resolves.toBe(token)
-			expect(prisma.token.findUnique).toHaveBeenCalledWith({
-				where: { jwt: 'jwt' },
-			})
+			expect(prisma.token.findUnique.mock.calls).toEqual([[{ where: { jwtHash: hashApiKey('jwt') } }]])
+		})
+
+		it('should still find a key stored without its hash', async () => {
+			const token = { expiredAt: future, userId: 'user123', id: 't1' }
+			prisma.token.findUnique.mockImplementation(async ({ where }) => (where.jwt === 'jwt' ? token : null))
+
+			await expect(findActiveApiToken('jwt', 'user123')).resolves.toBe(token)
 		})
 
 		it('should return null for a deleted, foreign or expired token', async () => {

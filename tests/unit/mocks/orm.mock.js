@@ -9,7 +9,7 @@
 
 // One-field unique keys: such a filter is a findUnique, any other a findFirst
 const UNIQUE_KEYS = {
-	Token: ['id', 'jwt'],
+	Token: ['id', 'jwt', 'jwtHash'],
 	User: ['clerkId'],
 	Usage: ['id'],
 	Plan: ['id', 'variantId'],
