@@ -38,7 +38,7 @@ To run the ForVoyez project locally, ensure you have the following dependencies 
 - Node.js:
   - v26 recommended, as in production, the Docker image and CI.
   - v22.22.2 or higher (or v24.15 or higher) for the development tooling: the unit tests (jsdom 30) and the pre-commit hook (lint-staged 17) need it.
-  - v22.12 or higher is enough to build and run the app (`pnpm build`, `pnpm start`); `pnpm prisma:seed` and `node check-db-connection.js` load the generated TypeScript Prisma client directly and need v22.18 or higher.
+  - v22.12 or higher is enough to build and run the app (`pnpm build`, `pnpm start`); the Prisma 8 CLI (`pnpm prisma:generate`) needs v22.18 or higher.
   - `.nvmrc` pins major 26 for the Railpack build on Coolify, which installs the latest Node 26 at each deploy; a `RAILPACK_NODE_VERSION` variable on the Coolify app overrides it.
 - pnpm (the version pinned in `package.json` `packageManager`, enable it with `corepack enable`; Node 25 and later no longer ship corepack: run `npm i -g corepack@latest` first). On Node 22.12 and 22.13, the bundled corepack cannot fetch pnpm (`Error: Cannot find matching keyid`): run `npm i -g corepack@latest` first.
 - PostgreSQL (v16.x or higher)
@@ -68,8 +68,8 @@ Then, you can connect to the database using the following command:
 3. Install dependencies: `pnpm install`
 4. Set up the PostgreSQL database using the provided Docker command (see README for details).
 5. Create a `.env` file based on the `.env.example` file and fill in the required environment variables.
-6. Generate Prisma client: `pnpm install` already does it (`postinstall`), run `pnpm prisma:generate` again after changing `prisma/schema.prisma` (the client is generated into `src/generated/prisma`, and `pnpm build` runs this step too)
-7. Run database migrations: `pnpm prisma:migrate` (Prisma reads `DATABASE_URL` through `prisma.config.ts`, which loads `.env`)
+6. After a change of `prisma/schema.prisma`, run `pnpm prisma:generate` and commit `src/prisma` (the Prisma 8 contract the queries use; the CI checks it is up to date)
+7. Run database migrations: `pnpm prisma:migrate` (the Prisma 7 CLI, `prisma7`, keeps the migrations; it reads `DATABASE_URL` through `prisma7.config.ts`, which loads `.env`). Do not run `prisma db migrate`, `db update` or `db sign`: Prisma 8 would start its own migration history
 8. Start the development server: `pnpm dev`
 
 ### Code quality
@@ -248,7 +248,7 @@ If you encounter any issues, have questions, or need assistance, please don't he
 
 ## Production startup and database migrations
 
-`pnpm build` generates the Prisma client and builds Next.js; it does not change the production database. `pnpm start` applies pending migrations with `prisma migrate deploy` before starting Next.js. The Docker entrypoint (`pnpm launch`) follows the same sequence, so a normal deployment applies the committed index migration automatically. Coolify builds with Railpack, which starts the app with `pnpm start` on its own; a start command set by hand must be `pnpm start` (or `pnpm launch`); a custom command that calls `next start` directly bypasses migrations.
+`pnpm build` builds Next.js; it does not change the production database. `pnpm start` applies pending migrations with `prisma7 migrate deploy` before starting Next.js. The Docker entrypoint (`pnpm launch`) follows the same sequence, so a normal deployment applies the committed index migration automatically. Coolify builds with Railpack, which starts the app with `pnpm start` on its own; a start command set by hand must be `pnpm start` (or `pnpm launch`); a custom command that calls `next start` directly bypasses migrations.
 
 Prisma records applied migrations, so subsequent starts do not reapply them. If a migration fails, startup stops instead of serving an incompatible schema. The dashboard migration adds PostgreSQL indexes for existing query filters; it does not alter business records. Smoke tests also run this startup against a disposable PostgreSQL database.
 

@@ -27,7 +27,7 @@ import { database } from '/tests/unit/mocks/webhook-idempotency.db'
 vi.mock('@/services/lemonsqueezy.service')
 vi.mock('@/services/prisma.service', async () => {
 	const { database } = await vi.importActual('/tests/unit/mocks/webhook-idempotency.db')
-	return { prisma: database.client }
+	return { db: database.db }
 })
 
 const STARTER_LABEL = { billingCycle: 'month', name: 'Starter' }

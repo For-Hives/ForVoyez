@@ -48,6 +48,6 @@ React 19.3 expose `ViewTransition` et Next 16.4 coordonne les navigations `Link`
 
 Les tests Chromium instrumentent l'API native sans la remplacer et attendent son `ready`, qui rejette notamment les conflits de noms. Le morphing WordPress est vérifié lorsque les deux titres sont visibles : React ne forme pas de paire hors du viewport. L'historique conserve une navigation fonctionnelle ; il n'est pas supposé produire systématiquement une animation native. Les parcours authentifiés restent à vérifier avec les comptes E2E.
 
-`pnpm start` exécute désormais `prisma migrate deploy && next start` ; Docker utilise `pnpm launch`, qui génère le client puis appelle ce démarrage. Le test smoke utilise ce vrai chemin sur une base jetable déjà migrée, vérifiant aussi le redémarrage après application des migrations. Deux tests de contrat vérifient l'ordre et l'arrêt du démarrage en cas d'échec. Un test PostgreSQL confirme les quatre index.
+`pnpm start` exécute désormais `prisma7 migrate deploy && next start` ; Docker utilise `pnpm launch`, qui appelle ce démarrage. Le test smoke utilise ce vrai chemin sur une base jetable déjà migrée, vérifiant aussi le redémarrage après application des migrations. Deux tests de contrat vérifient l'ordre et l'arrêt du démarrage en cas d'échec. Un test PostgreSQL confirme les quatre index.
 
 Références : [Next.js View Transitions](https://nextjs.org/docs/app/guides/view-transitions), [React ViewTransition](https://react.dev/reference/react/ViewTransition).

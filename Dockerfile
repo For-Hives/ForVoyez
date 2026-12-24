@@ -48,7 +48,6 @@ ENV NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
 ARG NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
 ENV NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
 
-# `pnpm run build` runs `prisma generate` first
 RUN pnpm run build
 
 RUN chmod -R 777 /usr/src/app/.next/cache
@@ -62,7 +61,7 @@ COPY --from=prerelease /usr/src/app/public public
 COPY --from=prerelease /usr/src/app/src src
 COPY --from=prerelease /usr/src/app/package.json .
 COPY --from=prerelease /usr/src/app/prisma prisma
-COPY --from=prerelease /usr/src/app/prisma.config.ts .
+COPY --from=prerelease /usr/src/app/prisma7.config.ts .
 COPY --from=prerelease /usr/src/app/next.config.js .
 
 ENV NODE_ENV=production

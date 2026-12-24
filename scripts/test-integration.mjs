@@ -58,7 +58,7 @@ try {
 		process.stdout.write(output.stdout)
 		process.stderr.write(output.stderr)
 	}
-	await run(['exec', 'prisma', 'migrate', 'deploy'])
+	await run(['exec', 'prisma7', 'migrate', 'deploy'])
 	// The smoke tests need the plans: the home page shows them with their price.
 	await run(['prisma:seed'])
 	if (!smoke) await run(['exec', 'node', 'check-db-connection.js'])

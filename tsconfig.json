@@ -24,6 +24,13 @@
 			}
 		]
 	},
-	"include": ["next-env.d.ts", "src/**/*.js", "prisma.config.ts", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
-	"exclude": ["node_modules", "src/generated"]
+	"include": [
+		"next-env.d.ts",
+		"src/**/*.js",
+		"prisma.config.ts",
+		"prisma7.config.ts",
+		".next/types/**/*.ts",
+		".next/dev/types/**/*.ts"
+	],
+	"exclude": ["node_modules"]
 }

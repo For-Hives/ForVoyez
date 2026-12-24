@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { pgAdapterConfig, preferTlsClient } from '@/helpers/databaseUrl'
+import { pgPoolConfig, preferTlsClient } from '@/helpers/databaseUrl'
 
 // the URL parser node-postgres uses, as installed (not a direct dependency)
 const parse = createRequire(createRequire(import.meta.url).resolve('pg'))('pg-connection-string')
@@ -17,7 +17,7 @@ const parse = createRequire(createRequire(import.meta.url).resolve('pg'))('pg-co
 const BASE = 'postgresql://fvtest:fvtest@127.0.0.1:54329/fvtest'
 const UNVERIFIED = { rejectUnauthorized: false }
 
-describe('pgAdapterConfig (Prisma 6 DATABASE_URL on the Prisma 7 pg adapter)', () => {
+describe('pgPoolConfig (Prisma 6 DATABASE_URL on node-postgres)', () => {
 	let consoleError
 
 	beforeEach(() => {
@@ -29,7 +29,7 @@ describe('pgAdapterConfig (Prisma 6 DATABASE_URL on the Prisma 7 pg adapter)', (
 	})
 
 	it('reads a URL without sslmode as Prisma 6 prefer: TLS when offered, unverified, with the Prisma 6 timeout', () => {
-		const { poolConfig, options } = pgAdapterConfig(BASE)
+		const poolConfig = pgPoolConfig(BASE)
 
 		expect(poolConfig).toEqual({
 			connectionTimeoutMillis: 10_000,
@@ -38,46 +38,41 @@ describe('pgAdapterConfig (Prisma 6 DATABASE_URL on the Prisma 7 pg adapter)', (
 			ssl: UNVERIFIED,
 		})
 		expect(poolConfig.Client.prototype).toBeInstanceOf(pg.Client)
-		expect(options).toBeUndefined()
 		// what node-postgres does with it: TLS first (see preferTlsClient)
 		expect(new pg.Client(poolConfig).ssl).toEqual(UNVERIFIED)
 	})
 
-	it('works without a DATABASE_URL (prisma generate / next build)', () => {
-		expect(pgAdapterConfig(undefined)).toEqual({
-			poolConfig: {
-				connectionTimeoutMillis: 10_000,
-				connectionString: undefined,
-			},
-			options: undefined,
+	it('works without a DATABASE_URL (next build)', () => {
+		expect(pgPoolConfig(undefined)).toEqual({
+			connectionTimeoutMillis: 10_000,
+			connectionString: undefined,
 		})
 	})
 
-	it('keeps ?schema= for the adapter', () => {
-		expect(pgAdapterConfig(`${BASE}?schema=forvoyez`).options).toEqual({
-			schema: 'forvoyez',
-		})
+	it('accepts ?schema=public and refuses another schema, which the queries would not read', () => {
+		expect(pgPoolConfig(`${BASE}?schema=public`).connectionString).toBe(`${BASE}?schema=public`)
+		expect(() => pgPoolConfig(`${BASE}?schema=forvoyez`)).toThrow('only the PostgreSQL schema "public"')
 	})
 
 	it('maps connection_limit to the pool size and the longer timeout', () => {
-		const { poolConfig } = pgAdapterConfig(`${BASE}?connection_limit=5&connect_timeout=20&pool_timeout=3`)
+		const poolConfig = pgPoolConfig(`${BASE}?connection_limit=5&connect_timeout=20&pool_timeout=3`)
 		expect(poolConfig.max).toBe(5)
 		expect(poolConfig.connectionTimeoutMillis).toBe(20_000)
 	})
 
 	it('disables the timeout only when both Prisma 6 timeouts are 0', () => {
-		expect(pgAdapterConfig(`${BASE}?connect_timeout=0&pool_timeout=0`).poolConfig.connectionTimeoutMillis).toBe(0)
-		expect(pgAdapterConfig(`${BASE}?connect_timeout=0`).poolConfig.connectionTimeoutMillis).toBe(10_000)
+		expect(pgPoolConfig(`${BASE}?connect_timeout=0&pool_timeout=0`).connectionTimeoutMillis).toBe(0)
+		expect(pgPoolConfig(`${BASE}?connect_timeout=0`).connectionTimeoutMillis).toBe(10_000)
 	})
 
 	it('ignores invalid values', () => {
-		const { poolConfig } = pgAdapterConfig(`${BASE}?connection_limit=abc&pool_timeout=-1`)
+		const poolConfig = pgPoolConfig(`${BASE}?connection_limit=abc&pool_timeout=-1`)
 		expect(poolConfig.max).toBeUndefined()
 		expect(poolConfig.connectionTimeoutMillis).toBe(10_000)
 	})
 
 	it('keeps sslmode=require encrypted without certificate verification and without plaintext fallback', () => {
-		const { poolConfig } = pgAdapterConfig(`${BASE}?sslmode=require`)
+		const poolConfig = pgPoolConfig(`${BASE}?sslmode=require`)
 
 		expect(poolConfig.connectionString).toBe(BASE)
 		expect(poolConfig.ssl).toEqual(UNVERIFIED)
@@ -88,7 +83,7 @@ describe('pgAdapterConfig (Prisma 6 DATABASE_URL on the Prisma 7 pg adapter)', (
 	it.each(['prefer', 'verify-full', 'verify-ca', 'no-verify', 'allow'])(
 		'reads sslmode=%s as Prisma 6 prefer (TLS when offered, unverified)',
 		sslmode => {
-			const { poolConfig } = pgAdapterConfig(`${BASE}?sslmode=${sslmode}`)
+			const poolConfig = pgPoolConfig(`${BASE}?sslmode=${sslmode}`)
 
 			expect(poolConfig.connectionString).toBe(BASE)
 			expect(poolConfig.ssl).toEqual(UNVERIFIED)
@@ -97,7 +92,7 @@ describe('pgAdapterConfig (Prisma 6 DATABASE_URL on the Prisma 7 pg adapter)', (
 	)
 
 	it('turns TLS off with sslmode=disable', () => {
-		const { poolConfig } = pgAdapterConfig(`${BASE}?sslmode=disable`)
+		const poolConfig = pgPoolConfig(`${BASE}?sslmode=disable`)
 
 		expect(poolConfig.ssl).toBe(false)
 		expect(poolConfig.Client).toBeUndefined()
@@ -109,7 +104,7 @@ describe('pgAdapterConfig (Prisma 6 DATABASE_URL on the Prisma 7 pg adapter)', (
 			[`${BASE}?sslmode=require&sslaccept=strict`, undefined],
 			[`${BASE}?sslaccept=strict`, expect.any(Function)],
 		]) {
-			const { poolConfig } = pgAdapterConfig(url)
+			const poolConfig = pgPoolConfig(url)
 			expect(poolConfig.ssl).toEqual({ rejectUnauthorized: true })
 			expect(poolConfig.Client).toEqual(Client)
 		}
@@ -131,7 +126,7 @@ describe('pgAdapterConfig (Prisma 6 DATABASE_URL on the Prisma 7 pg adapter)', (
 			writeFileSync(ca, 'CA PEM')
 			const url = `${BASE}?sslmode=require&sslaccept=strict&sslcert=${ca}`
 
-			const { poolConfig } = pgAdapterConfig(url)
+			const poolConfig = pgPoolConfig(url)
 
 			expect(poolConfig.connectionString).toBe(BASE)
 			expect(poolConfig.ssl).toEqual({
@@ -145,7 +140,7 @@ describe('pgAdapterConfig (Prisma 6 DATABASE_URL on the Prisma 7 pg adapter)', (
 			const identity = join(directory, 'client.p12')
 			writeFileSync(identity, 'PKCS12')
 
-			const { poolConfig } = pgAdapterConfig(
+			const poolConfig = pgPoolConfig(
 				`${BASE}?sslmode=require&sslidentity=${identity}&sslpassword=p%40ss` // ggignore: fake test passphrase
 			)
 
@@ -157,7 +152,7 @@ describe('pgAdapterConfig (Prisma 6 DATABASE_URL on the Prisma 7 pg adapter)', (
 		})
 
 		it('resolves relative paths from the prisma/ folder and does not throw for a missing file', () => {
-			const { poolConfig } = pgAdapterConfig(`${BASE}?sslaccept=strict&sslcert=missing-ca.crt`)
+			const poolConfig = pgPoolConfig(`${BASE}?sslaccept=strict&sslcert=missing-ca.crt`)
 
 			expect(poolConfig.ssl).toEqual({ rejectUnauthorized: true })
 			expect(consoleError).toHaveBeenCalledWith(
@@ -171,7 +166,7 @@ describe('pgAdapterConfig (Prisma 6 DATABASE_URL on the Prisma 7 pg adapter)', (
 		const url =
 			'postgresql://role:p%40ss%23w%25rd%2F@db.example.com:5432/app?sslmode=require&schema=public&sslaccept=accept_invalid_certs&connection_limit=3&ssl=true&sslrootcert=/ca.crt' // ggignore: fake test password
 
-		const { poolConfig } = pgAdapterConfig(url)
+		const poolConfig = pgPoolConfig(url)
 
 		expect(poolConfig.connectionString).toBe(
 			'postgresql://role:p%40ss%23w%25rd%2F@db.example.com:5432/app?schema=public&connection_limit=3' // ggignore: fake test password
@@ -188,7 +183,7 @@ describe('pgAdapterConfig (Prisma 6 DATABASE_URL on the Prisma 7 pg adapter)', (
 			`${BASE}?sslmode=verify-full&sslrootcert=/ca.crt&uselibpqcompat=true`,
 			`${BASE}?sslmode=require&uselibpqcompat=false`,
 		]) {
-			const { poolConfig } = pgAdapterConfig(url)
+			const poolConfig = pgPoolConfig(url)
 			expect(poolConfig).toEqual({
 				connectionTimeoutMillis: 10_000,
 				connectionString: url,
@@ -197,7 +192,7 @@ describe('pgAdapterConfig (Prisma 6 DATABASE_URL on the Prisma 7 pg adapter)', (
 	})
 
 	it('leaves an unparseable URL untouched', () => {
-		expect(pgAdapterConfig('not a url').poolConfig).toEqual({
+		expect(pgPoolConfig('not a url')).toEqual({
 			connectionTimeoutMillis: 10_000,
 			connectionString: 'not a url',
 		})
@@ -270,7 +265,7 @@ describe('preferTlsClient (Prisma 6 sslmode=prefer)', () => {
 
 	it('works through a pg Pool, as the Prisma adapter uses it', async () => {
 		server = await serverWithoutTls()
-		const { poolConfig } = pgAdapterConfig(`postgresql://fvtest:fvtest@127.0.0.1:${server.address().port}/fvtest`)
+		const poolConfig = pgPoolConfig(`postgresql://fvtest:fvtest@127.0.0.1:${server.address().port}/fvtest`)
 		const pool = new pg.Pool(poolConfig)
 
 		const clients = await Promise.all([pool.connect(), pool.connect()])

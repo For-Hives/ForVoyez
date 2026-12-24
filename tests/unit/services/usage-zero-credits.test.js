@@ -51,7 +51,7 @@ describe('usage dashboard at 0 credits', () => {
 
 	describe('getUsageForUser', () => {
 		it('should return the history of a user with 0 credits left', async () => {
-			prisma.user.findFirst.mockResolvedValue({
+			prisma.user.findUnique.mockResolvedValue({
 				clerkId: 'user123',
 				credits: 0,
 			})
@@ -71,7 +71,7 @@ describe('usage dashboard at 0 credits', () => {
 			prisma.usage.findMany.mockResolvedValue(ROWS_DOWN_TO_ZERO)
 
 			await expect(getUsageForUser()).resolves.toHaveLength(2)
-			expect(prisma.user.findFirst).not.toHaveBeenCalled()
+			expect(prisma.user.findUnique).not.toHaveBeenCalled()
 			expect(prisma.user.findUnique).not.toHaveBeenCalled()
 		})
 
@@ -135,19 +135,19 @@ describe('usage dashboard at 0 credits', () => {
 
 	describe('getCreditsFromUserId', () => {
 		it('should return 0, not undefined, when the User row does not exist yet', async () => {
-			prisma.user.findFirst.mockResolvedValue(null)
+			prisma.user.findUnique.mockResolvedValue(null)
 
 			await expect(getCreditsFromUserId()).resolves.toBe(0)
 		})
 
 		it('should return a 0 balance as 0', async () => {
-			prisma.user.findFirst.mockResolvedValue({
+			prisma.user.findUnique.mockResolvedValue({
 				clerkId: 'user123',
 				credits: 0,
 			})
 
 			await expect(getCreditsFromUserId()).resolves.toBe(0)
-			expect(prisma.user.findFirst).toHaveBeenCalledWith({
+			expect(prisma.user.findUnique).toHaveBeenCalledWith({
 				where: { clerkId: 'user123' },
 			})
 		})

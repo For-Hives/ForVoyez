@@ -67,7 +67,7 @@ describe('POST /api/describe uploads', () => {
 		prisma.user.findUnique
 			.mockResolvedValueOnce({ clerkId: 'user_a', credits: 5 })
 			.mockResolvedValueOnce({ credits: 4 })
-		prisma.$transaction.mockImplementation(queries => Promise.all(queries))
+		prisma.$transaction.mockImplementation(callback => callback(prisma))
 		prisma.user.updateMany.mockResolvedValue({ count: 1 })
 		getImageDescription.mockResolvedValue(DESCRIPTION)
 	})

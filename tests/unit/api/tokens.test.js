@@ -52,7 +52,7 @@ describe('GET /api/tokens', () => {
 		consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 		verifyJwt.mockResolvedValue({ userId: 'user_a' })
 		prisma.token.findUnique.mockResolvedValue(tokenRow)
-		prisma.user.findFirst.mockResolvedValue(userRow)
+		prisma.user.findUnique.mockResolvedValue(userRow)
 	})
 
 	afterEach(() => {
@@ -91,7 +91,7 @@ describe('GET /api/tokens', () => {
 	})
 
 	it('returns the active subscription with the account', async () => {
-		prisma.user.findFirst.mockResolvedValue({
+		prisma.user.findUnique.mockResolvedValue({
 			...userRow,
 			Subscription: [
 				{
@@ -131,7 +131,7 @@ describe('GET /api/tokens', () => {
 			error: 'Unauthorized, invalid token',
 		})
 		// nothing about the JWT's user (or the row's) is returned
-		expect(prisma.user.findFirst).not.toHaveBeenCalled()
+		expect(prisma.user.findUnique).not.toHaveBeenCalled()
 	})
 
 	it('answers 401 JSON when the signature is invalid', async () => {
@@ -162,7 +162,7 @@ describe('GET /api/tokens', () => {
 			expect(response.status).toBe(400)
 			expect(response.headers.get('Cache-Control')).toBe('private, no-store')
 			expect(prisma.token.findUnique).not.toHaveBeenCalled()
-			expect(prisma.user.findFirst).not.toHaveBeenCalled()
+			expect(prisma.user.findUnique).not.toHaveBeenCalled()
 		}
 	)
 

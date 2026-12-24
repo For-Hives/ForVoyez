@@ -55,7 +55,7 @@ describe('POST /api/describe requests at the same time', () => {
 			id: 'token-1',
 			jwt: JWT,
 		})
-		prisma.$transaction.mockImplementation(queries => Promise.all(queries))
+		prisma.$transaction.mockImplementation(callback => callback(prisma))
 		prisma.user.updateMany.mockResolvedValue({ count: 1 })
 		getImageDescription.mockResolvedValue(DESCRIPTION)
 	})

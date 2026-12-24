@@ -1,10 +1,12 @@
 // In-memory stand-in for the tables the Lemon Squeezy webhook reads and
-// writes, behind the subset of the Prisma client API it uses. An interactive
+// writes, behind the subset of the Prisma client API it uses (see orm.mock.js). An interactive
 // transaction (`$transaction(callback)`) undoes its writes when the callback
 // throws, and `pg_advisory_xact_lock` is an in-process lock held until the
 // transaction ends. Writes are visible to other transactions before commit
 // (no isolation): concurrent deliveries are kept apart by that lock only, as
 // in the code under test.
+
+import { ormOver } from './orm.mock'
 
 class ForeignKeyError extends Error {
 	code = 'P2003'
@@ -44,6 +46,7 @@ export function createWebhookDatabase() {
 			return database.tables.webhookEvent
 		},
 		client: null,
+		db: null, // what the app imports from '@/services/prisma.service'
 	}
 
 	const failures = []
@@ -231,6 +234,7 @@ export function createWebhookDatabase() {
 	}
 
 	database.client = createClient(null)
+	database.db = ormOver(database.client)
 	database.reset()
 	return database
 }

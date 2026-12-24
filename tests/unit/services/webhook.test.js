@@ -3,7 +3,7 @@ import { updateCredits } from '@/services/database.service'
 import { logger } from '@/services/logger.service'
 import { processWebhook, saveWebhooks } from '@/services/webhook.service'
 
-import { prisma } from '/tests/unit/mocks/prisma.mock'
+import { db, prisma } from '/tests/unit/mocks/prisma.mock'
 
 vi.mock('@/services/database.service')
 vi.mock('@/services/prisma.service', async () => {
@@ -125,7 +125,7 @@ describe('Webhook Service', () => {
 	beforeEach(() => {
 		vi.resetAllMocks()
 		// processWebhook runs each event in an interactive transaction: run it
-		// on the same mock (`tx` is `prisma` in these tests)
+		// on the same mock (`tx` is `db` in these tests)
 		prisma.$transaction.mockImplementation(callback => callback(prisma))
 		prisma.webhookEvent.findMany.mockResolvedValue([])
 		consoleInfo = vi.spyOn(logger, 'info').mockImplementation(() => {})
@@ -227,7 +227,7 @@ describe('Webhook Service', () => {
 
 			await deliver('order_created', orderCreated('v-pack'))
 
-			expect(updateCredits).toHaveBeenCalledWith('user123', 50, null, 'Order created', prisma)
+			expect(updateCredits).toHaveBeenCalledWith('user123', 50, null, 'Order created', db)
 			expect(prisma.webhookEvent.update).toHaveBeenCalledWith({
 				data: { processed: true },
 				where: { id: 1 },
@@ -329,7 +329,7 @@ describe('Webhook Service', () => {
 				include: { plan: true },
 			})
 			expect(updateCredits).toHaveBeenCalledTimes(1)
-			expect(updateCredits).toHaveBeenCalledWith('user123', 100, null, 'Subscription payment success', prisma)
+			expect(updateCredits).toHaveBeenCalledWith('user123', 100, null, 'Subscription payment success', db)
 			expect(prisma.subscription.update).not.toHaveBeenCalled()
 		})
 
@@ -356,8 +356,8 @@ describe('Webhook Service', () => {
 			await deliver('subscription_payment_success', paymentSuccess('renewal', 'invoice-2'))
 
 			expect(updateCredits).toHaveBeenCalledTimes(2)
-			expect(updateCredits).toHaveBeenNthCalledWith(1, 'user123', 100, null, 'Subscription payment success', prisma)
-			expect(updateCredits).toHaveBeenNthCalledWith(2, 'user123', 100, null, 'Subscription payment success', prisma)
+			expect(updateCredits).toHaveBeenNthCalledWith(1, 'user123', 100, null, 'Subscription payment success', db)
+			expect(updateCredits).toHaveBeenNthCalledWith(2, 'user123', 100, null, 'Subscription payment success', db)
 			// the plan change marker is used once, then cleared
 			expect(prisma.subscription.update).toHaveBeenCalledTimes(1)
 			expect(prisma.subscription.update).toHaveBeenCalledWith(CLEAR_OLD_PLAN)
@@ -383,9 +383,9 @@ describe('Webhook Service', () => {
 				400,
 				null,
 				'Subscription payment success (plan change)',
-				prisma
+				db
 			)
-			expect(updateCredits).toHaveBeenNthCalledWith(2, 'user123', 500, null, 'Subscription payment success', prisma)
+			expect(updateCredits).toHaveBeenNthCalledWith(2, 'user123', 500, null, 'Subscription payment success', db)
 			expect(prisma.subscription.update).toHaveBeenCalledTimes(1)
 			expect(prisma.subscription.update).toHaveBeenCalledWith(CLEAR_OLD_PLAN)
 		})
@@ -455,13 +455,7 @@ describe('Webhook Service', () => {
 			await deliver('subscription_payment_success', paymentSuccess('updated'))
 
 			expect(updateCredits).toHaveBeenCalledTimes(1)
-			expect(updateCredits).toHaveBeenCalledWith(
-				'user123',
-				400,
-				null,
-				'Subscription payment success (plan change)',
-				prisma
-			)
+			expect(updateCredits).toHaveBeenCalledWith('user123', 400, null, 'Subscription payment success (plan change)', db)
 		})
 
 		// The previous version set oldPlanId at every plan change and never
@@ -518,7 +512,7 @@ describe('Webhook Service', () => {
 				5500,
 				null,
 				'Subscription payment success (plan change)',
-				prisma
+				db
 			)
 			expect(prisma.subscription.update).toHaveBeenCalledWith(CLEAR_OLD_PLAN)
 		})
@@ -559,7 +553,7 @@ describe('Webhook Service', () => {
 
 			await deliver('subscription_payment_success', paymentSuccess('renewal'))
 
-			expect(updateCredits).toHaveBeenCalledWith('user123', 500, null, 'Subscription payment success', prisma)
+			expect(updateCredits).toHaveBeenCalledWith('user123', 500, null, 'Subscription payment success', db)
 			expect(prisma.subscription.update).toHaveBeenCalledWith(CLEAR_OLD_PLAN)
 		})
 
@@ -583,7 +577,6 @@ describe('Webhook Service', () => {
 	// Lemon Squeezy sends no subscription_plan_changed (none in production),
 	// only subscription_updated, for every change of a subscription. Runs on
 	// an in-memory Subscription row and WebhookEvent table.
-	// biome-ignore lint/complexity/noExcessiveLinesPerFunction: Keep the existing component or test scenario together during the tooling migration.
 	describe('plan change sent as subscription_updated', () => {
 		const STARTER = { variantId: 'v-starter', packageSize: 100, id: 7 }
 		const GROWTH = { variantId: 'v-growth', packageSize: 500, id: 8 }
@@ -659,7 +652,7 @@ describe('Webhook Service', () => {
 					null
 			)
 			prisma.subscription.findUnique.mockImplementation(async () => withPlan())
-			prisma.subscription.findFirst.mockImplementation(async () => withPlan())
+			prisma.subscription.findUnique.mockImplementation(async () => withPlan())
 			prisma.subscription.update.mockImplementation(async ({ data }) => {
 				subscription = { ...subscription, ...data }
 			})
@@ -701,9 +694,9 @@ describe('Webhook Service', () => {
 				400,
 				null,
 				'Subscription payment success (plan change)',
-				prisma
+				db
 			)
-			expect(updateCredits).toHaveBeenNthCalledWith(2, 'user123', 500, null, 'Subscription payment success', prisma)
+			expect(updateCredits).toHaveBeenNthCalledWith(2, 'user123', 500, null, 'Subscription payment success', db)
 			expect(subscription.oldPlanId).toBeNull()
 		})
 
@@ -753,13 +746,7 @@ describe('Webhook Service', () => {
 			await receive('subscription_payment_success', paymentSuccess('updated'))
 
 			expect(updateCredits).toHaveBeenCalledTimes(1)
-			expect(updateCredits).toHaveBeenCalledWith(
-				'user123',
-				400,
-				null,
-				'Subscription payment success (plan change)',
-				prisma
-			)
+			expect(updateCredits).toHaveBeenCalledWith('user123', 400, null, 'Subscription payment success (plan change)', db)
 		})
 
 		it.each([
@@ -780,13 +767,7 @@ describe('Webhook Service', () => {
 			// the plan change, then clearing the marker after the invoice
 			expect(prisma.subscription.update).toHaveBeenCalledTimes(2)
 			expect(updateCredits).toHaveBeenCalledTimes(1)
-			expect(updateCredits).toHaveBeenCalledWith(
-				'user123',
-				400,
-				null,
-				'Subscription payment success (plan change)',
-				prisma
-			)
+			expect(updateCredits).toHaveBeenCalledWith('user123', 400, null, 'Subscription payment success (plan change)', db)
 			expect(events.every(event => event.processed)).toBe(true)
 		})
 
@@ -798,13 +779,7 @@ describe('Webhook Service', () => {
 			expect(late).toMatchObject({ processingError: null, processed: true })
 
 			await receive('subscription_payment_success', paymentSuccess('updated'))
-			expect(updateCredits).toHaveBeenCalledWith(
-				'user123',
-				400,
-				null,
-				'Subscription payment success (plan change)',
-				prisma
-			)
+			expect(updateCredits).toHaveBeenCalledWith('user123', 400, null, 'Subscription payment success (plan change)', db)
 		})
 
 		// A marker left by the previous version (Starter -> Growth, never
@@ -845,13 +820,13 @@ describe('Webhook Service', () => {
 			await deliver('subscription_payment_success', paymentSuccess('initial', 'invoice-1'))
 
 			expect(updateCredits).toHaveBeenCalledTimes(1)
-			expect(updateCredits).toHaveBeenCalledWith('user123', 100, null, 'Order created', prisma)
+			expect(updateCredits).toHaveBeenCalledWith('user123', 100, null, 'Order created', db)
 
 			// the next month
 			await deliver('subscription_payment_success', paymentSuccess('renewal', 'invoice-2'))
 
 			expect(updateCredits).toHaveBeenCalledTimes(2)
-			expect(updateCredits).toHaveBeenLastCalledWith('user123', 100, null, 'Subscription payment success', prisma)
+			expect(updateCredits).toHaveBeenLastCalledWith('user123', 100, null, 'Subscription payment success', db)
 		})
 	})
 
@@ -913,7 +888,7 @@ describe('Webhook Service', () => {
 
 			await deliverAgain('order_created', orderCreated('v-pack', 'paid', 'order-2'))
 
-			expect(updateCredits).toHaveBeenCalledWith('user123', 50, null, 'Order created', prisma)
+			expect(updateCredits).toHaveBeenCalledWith('user123', 50, null, 'Order created', db)
 		})
 
 		it('should only look for duplicates of events that add credits', async () => {
@@ -979,7 +954,7 @@ describe('Webhook Service', () => {
 		})
 
 		it('should update the plan of a subscription when "subscription_plan_changed" event is processed', async () => {
-			prisma.subscription.findFirst.mockResolvedValue({
+			prisma.subscription.findUnique.mockResolvedValue({
 				plan: { packageSize: 50 },
 				lemonSqueezyId: 'sub123',
 				planId: 'oldPlanId',
@@ -1022,7 +997,7 @@ describe('Webhook Service', () => {
 
 		it('should keep the old plan when "subscription_plan_changed" is delivered again', async () => {
 			// already moved from plan 7 to plan 8 by the first delivery
-			prisma.subscription.findFirst.mockResolvedValue({
+			prisma.subscription.findUnique.mockResolvedValue({
 				lemonSqueezyId: 'sub123',
 				oldPlanId: 7,
 				planId: 8,
@@ -1039,7 +1014,7 @@ describe('Webhook Service', () => {
 		})
 
 		it('should record an error when the new plan is not synced', async () => {
-			prisma.subscription.findFirst.mockResolvedValue({
+			prisma.subscription.findUnique.mockResolvedValue({
 				lemonSqueezyId: 'sub123',
 				planId: 7,
 			})

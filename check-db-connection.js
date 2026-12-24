@@ -1,23 +1,17 @@
-const { PrismaPg } = require('@prisma/adapter-pg')
-
-const { PrismaClient } = require('./src/generated/prisma/client.ts')
+const { Client } = require('pg')
 
 async function checkDatabaseConnection() {
-	const prisma = new PrismaClient({
-		adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
-	})
+	const client = new Client({ connectionString: process.env.DATABASE_URL })
 
 	try {
-		await prisma.$connect()
-		// with a driver adapter $connect() is lazy: run a query to really connect
-		await prisma.$queryRaw`SELECT 1`
+		await client.connect()
+		await client.query('SELECT 1')
 		process.stdout.write('Connected to the database successfully' + '\n')
-		process.exit(0)
 	} catch (error) {
 		console.error('Failed to connect to the database:', error)
-		process.exit(1)
+		process.exitCode = 1
 	} finally {
-		await prisma.$disconnect()
+		await client.end()
 	}
 }
 
