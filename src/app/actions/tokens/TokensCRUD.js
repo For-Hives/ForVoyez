@@ -2,6 +2,7 @@
 
 import { auth } from '@clerk/nextjs/server'
 
+import { hashApiKey, previewApiKey } from '@/helpers/apiKey'
 import { parseTokenInput, requireTokenId } from '@/helpers/tokenInput'
 import { generateJwt } from '@/services/jwt.service'
 import { prisma } from '@/services/prisma.service'
@@ -30,7 +31,7 @@ export async function createToken(input) {
 		userId: userId,
 	})
 
-	const jwt_shortened = truncateToken(jwt)
+	const jwt_shortened = previewApiKey(jwt)
 
 	const result = await prisma.token.create({
 		data: {
@@ -38,11 +39,16 @@ export async function createToken(input) {
 			expiredAt: token.expiredAt,
 			name: token.name,
 			userId: userId,
+			// still written so that the previous version of the app, if we have to
+			// go back to it, knows the keys created in the meantime
 			jwt: jwt,
+			jwtHash: hashApiKey(jwt),
+			jwtPreview: jwt_shortened,
 		},
 	})
 
-	return { ...result, jwt_shortened }
+	// the only time the full key leaves the server
+	return { id: result.id, jwt, jwt_shortened }
 }
 
 export async function deleteToken(tokenId) {
@@ -69,6 +75,8 @@ export async function deleteToken(tokenId) {
 			userId,
 			id: tokenId,
 		},
+		// not the whole row: it holds the key
+		select: { id: true },
 	})
 }
 
@@ -85,14 +93,9 @@ export async function getAllToken() {
 		},
 	})
 
-	return result.map(token => ({
+	// the preview only: neither the key nor its hash goes to the browser
+	return result.map(({ jwt, jwtHash, jwtPreview, ...token }) => ({
 		...token,
-		jwt: truncateToken(token.jwt),
+		jwt: jwtPreview ?? previewApiKey(jwt),
 	}))
-}
-
-function truncateToken(token) {
-	if (!token) return ''
-	// 	slice, and return the first 5 characters of the token string, then append '...', terminating the string with the 5 last characters.
-	return `${token.slice(0, 5)}*****${token.slice(-5)}`
 }
