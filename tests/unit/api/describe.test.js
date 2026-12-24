@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '@/app/api/describe/route'
 import { defaultJsonTemplateSchema } from '@/constants/playground'
+import { hashApiKey } from '@/helpers/apiKey'
 import { DescriptionTooLongError } from '@/helpers/describeInput'
 import {
 	blobToBase64,
@@ -133,7 +134,7 @@ describe('describe API', () => {
 
 			await expectJsonError(response, 401, 'Unauthorized, invalid token')
 			expect(prisma.token.findUnique).toHaveBeenCalledWith({
-				where: { jwt: JWT },
+				where: { jwtHash: hashApiKey(JWT) },
 			})
 			expect(prisma.user.updateMany).not.toHaveBeenCalled()
 			expect(getImageDescription).not.toHaveBeenCalled()

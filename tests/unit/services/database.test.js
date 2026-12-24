@@ -1,5 +1,6 @@
 import * as clerk from '@clerk/nextjs/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { hashApiKey } from '@/helpers/apiKey'
 import { DescriptionTooLongError } from '@/helpers/describeInput'
 import {
 	chargeOneCredit,
@@ -306,7 +307,7 @@ describe('Database Service', () => {
 
 			prisma.user.findUnique.mockResolvedValue({ clerkId: userId })
 			prisma.user.update.mockResolvedValue({ credits: 10 })
-			prisma.token.findFirst.mockResolvedValue(mockToken)
+			prisma.token.findUnique.mockResolvedValue(mockToken)
 
 			await updateCredits(userId, credits, tokenId, reason)
 
@@ -488,9 +489,14 @@ describe('Database Service', () => {
 			prisma.token.findUnique.mockResolvedValue(token)
 
 			await expect(findActiveApiToken('jwt', 'user123')).resolves.toBe(token)
-			expect(prisma.token.findUnique).toHaveBeenCalledWith({
-				where: { jwt: 'jwt' },
-			})
+			expect(prisma.token.findUnique.mock.calls).toEqual([[{ where: { jwtHash: hashApiKey('jwt') } }]])
+		})
+
+		it('should still find a key stored without its hash', async () => {
+			const token = { expiredAt: future, userId: 'user123', id: 't1' }
+			prisma.token.findUnique.mockImplementation(async ({ where }) => (where.jwt === 'jwt' ? token : null))
+
+			await expect(findActiveApiToken('jwt', 'user123')).resolves.toBe(token)
 		})
 
 		it('should return null for a deleted, foreign or expired token', async () => {
@@ -752,7 +758,7 @@ describe('account data edge cases', () => {
 	it.each([0, -1, 1])('keeps valid signed credit changes %i and optional missing token attribution', async credits => {
 		prisma.user.findUnique.mockResolvedValue({ clerkId: 'owner' })
 		prisma.user.update.mockResolvedValue({ credits: 7 })
-		prisma.token.findFirst.mockResolvedValue(null)
+		prisma.token.findUnique.mockResolvedValue(null)
 		await updateCredits('owner', credits, 'deleted-jwt', 'adjustment')
 		expect(prisma.user.update).toHaveBeenCalledWith(
 			expect.objectContaining({ data: { credits: { increment: credits } } })

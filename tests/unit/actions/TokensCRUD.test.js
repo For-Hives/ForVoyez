@@ -2,6 +2,7 @@ import { auth } from '@clerk/nextjs/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createToken, deleteToken, getAllToken } from '@/app/actions/tokens/TokensCRUD'
+import { hashApiKey } from '@/helpers/apiKey'
 import { generateJwt } from '@/services/jwt.service'
 
 vi.mock('@clerk/nextjs/server')
@@ -73,7 +74,8 @@ describe('TokensCRUD', () => {
 			const result = await createToken(mockToken)
 
 			expect(result).toEqual({
-				...mockResult,
+				id: 'token123',
+				jwt: mockJwt,
 				jwt_shortened: 'jwtTo*****tring',
 			})
 			expect(prisma.token.create).toHaveBeenCalledWith({
@@ -83,6 +85,8 @@ describe('TokensCRUD', () => {
 					name: mockToken.name,
 					userId: mockUser.id,
 					jwt: mockJwt,
+					jwtHash: hashApiKey(mockJwt),
+					jwtPreview: 'jwtTo*****tring',
 				},
 			})
 		})
@@ -99,6 +103,9 @@ describe('TokensCRUD', () => {
 			const mockTokens = [
 				{ userId: mockUser.id, jwt: 'jwtToken1', id: 'token1' },
 				{ userId: mockUser.id, jwt: 'jwtToken2', id: 'token2' },
+				// a key with its hash, the full value erased or not
+				{ userId: mockUser.id, jwt: 'jwtToken3', jwtHash: 'hash3', jwtPreview: 'jwtTo*****oken3', id: 'token3' },
+				{ userId: mockUser.id, jwt: null, jwtHash: 'hash4', jwtPreview: 'jwtTo*****oken4', id: 'token4' },
 			]
 
 			auth.mockResolvedValue({ userId: mockUser.id })
@@ -109,6 +116,8 @@ describe('TokensCRUD', () => {
 			expect(result).toEqual([
 				{ ...mockTokens[0], jwt: 'jwtTo*****oken1' },
 				{ ...mockTokens[1], jwt: 'jwtTo*****oken2' },
+				{ userId: mockUser.id, jwt: 'jwtTo*****oken3', id: 'token3' },
+				{ userId: mockUser.id, jwt: 'jwtTo*****oken4', id: 'token4' },
 			])
 			expect(prisma.token.findMany).toHaveBeenCalledWith({
 				where: {
@@ -146,6 +155,7 @@ describe('TokensCRUD', () => {
 			expect(result).toEqual(mockToken)
 			expect(prisma.token.delete).toHaveBeenCalledWith({
 				where: { id: 'token123', userId: mockUser.id },
+				select: { id: true },
 			})
 		})
 	})
