@@ -186,7 +186,7 @@ overrides:
   '@tailwindcss/typography>postcss-selector-parser': 6.1.6
   '@prisma/config>effect': 3.22.6
   prisma@7>mysql2: 3.27.0
-  '@mapbox/node-pre-gyp>tar': 8.1.12
+  '@mapbox/node-pre-gyp>tar': 8.2.0
 
 importers:
 
@@ -4090,8 +4090,8 @@ packages:
   tar-stream@3.3.0:
     resolution: {integrity: sha512-rQZZfW2Q4YDCFJyP8KFDG+gfMzcOHaMYq0gb9jzH2gsK0P5qXVpu+UoKE1qaZcs3/R6QVkJr2228nlZoM1V5PA==}
 
-  tar@8.1.12:
-    resolution: {integrity: sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==}
+  tar@8.2.0:
+    resolution: {integrity: sha512-vxGfN5kBxjZVoLlDE+kbbPdhK1rwJNuY4mnltxJwXEaaxm4lxL6NfAmPdZtfPfSFnzfx61PRypIhthZrjI+U8g==}
     engines: {node: '>=22'}
 
   teex@1.0.1:
@@ -5054,7 +5054,7 @@ snapshots:
       node-fetch: 2.7.0
       nopt: 8.1.0
       semver: 7.8.6
-      tar: 8.1.12
+      tar: 8.2.0
     transitivePeerDependencies:
       - encoding
       - supports-color
@@ -7819,7 +7819,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@8.1.12: {}
+  tar@8.2.0: {}
 
   teex@1.0.1:
     dependencies:
