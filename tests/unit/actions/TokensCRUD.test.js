@@ -64,7 +64,6 @@ describe('TokensCRUD', () => {
 				id: 'token123',
 				...mockToken,
 				userId: mockUser.id,
-				jwt: mockJwt,
 			}
 
 			auth.mockResolvedValue({ userId: mockUser.id })
@@ -84,11 +83,11 @@ describe('TokensCRUD', () => {
 					expiredAt: mockToken.expiredAt,
 					name: mockToken.name,
 					userId: mockUser.id,
-					jwt: mockJwt,
 					jwtHash: hashApiKey(mockJwt),
 					jwtPreview: 'jwtTo*****tring',
 				},
 			})
+			expect(JSON.stringify(prisma.token.create.mock.calls)).not.toContain(mockJwt)
 		})
 	})
 
@@ -101,11 +100,8 @@ describe('TokensCRUD', () => {
 
 		it('should return all tokens for the authenticated user with shortened JWTs', async () => {
 			const mockTokens = [
-				{ userId: mockUser.id, jwt: 'jwtToken1', id: 'token1' },
-				{ userId: mockUser.id, jwt: 'jwtToken2', id: 'token2' },
-				// a key with its hash, the full value erased or not
-				{ userId: mockUser.id, jwt: 'jwtToken3', jwtHash: 'hash3', jwtPreview: 'jwtTo*****oken3', id: 'token3' },
-				{ userId: mockUser.id, jwt: null, jwtHash: 'hash4', jwtPreview: 'jwtTo*****oken4', id: 'token4' },
+				{ userId: mockUser.id, jwtHash: 'hash1', jwtPreview: 'jwtTo*****oken1', id: 'token1' },
+				{ userId: mockUser.id, jwtHash: 'hash2', jwtPreview: 'jwtTo*****oken2', id: 'token2' },
 			]
 
 			auth.mockResolvedValue({ userId: mockUser.id })
@@ -114,10 +110,8 @@ describe('TokensCRUD', () => {
 			const result = await getAllToken()
 
 			expect(result).toEqual([
-				{ ...mockTokens[0], jwt: 'jwtTo*****oken1' },
-				{ ...mockTokens[1], jwt: 'jwtTo*****oken2' },
-				{ userId: mockUser.id, jwt: 'jwtTo*****oken3', id: 'token3' },
-				{ userId: mockUser.id, jwt: 'jwtTo*****oken4', id: 'token4' },
+				{ userId: mockUser.id, jwt: 'jwtTo*****oken1', id: 'token1' },
+				{ userId: mockUser.id, jwt: 'jwtTo*****oken2', id: 'token2' },
 			])
 			expect(prisma.token.findMany).toHaveBeenCalledWith({
 				where: {
@@ -188,10 +182,10 @@ describe('token action malformed inputs', () => {
 		expect(prisma.token.delete).not.toHaveBeenCalled()
 	})
 
-	it('handles an empty token list and missing legacy JWT values', async () => {
+	it('handles an empty token list and a key without its preview', async () => {
 		prisma.token.findMany.mockResolvedValue([])
 		await expect(getAllToken()).resolves.toEqual([])
-		prisma.token.findMany.mockResolvedValue([{ id: 'legacy', jwt: null }])
+		prisma.token.findMany.mockResolvedValue([{ id: 'legacy', jwtPreview: null }])
 		await expect(getAllToken()).resolves.toEqual([{ id: 'legacy', jwt: '' }])
 	})
 })
