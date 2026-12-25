@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { auth } from '@clerk/nextjs/server'
 import { Client } from 'pg'
@@ -8,7 +7,6 @@ import { createToken, deleteToken, getAllToken } from '@/app/actions/tokens/Toke
 import { GET } from '@/app/api/tokens/route'
 import { hashApiKey, previewApiKey } from '@/helpers/apiKey'
 import { chargeOneCredit, findActiveApiToken, getUsageByToken, NoCreditsLeftError } from '@/services/database.service'
-import { generateJwt } from '@/services/jwt.service'
 import { prisma } from '@/services/prisma.service'
 import { processWebhook, saveWebhooks } from '@/services/webhook.service'
 
@@ -161,31 +159,8 @@ describe('real PostgreSQL concurrency and authorization', () => {
 describe('API keys kept only as a hash', () => {
 	const expiredAt = new Date(Date.now() + 10 * 365 * 24 * 60 * 60 * 1000)
 
-	// A key as the previous version of the app stores it: its full value next to
-	// its hash. SQL, because the Prisma client no longer knows the column.
-	async function createOldKey(name = 'old key', stored = {}) {
-		const jwt = await generateJwt({ createdAt: new Date(), expiredAt, name, userId: 'owner' })
-		const { jwtHash, jwtPreview } = { jwtHash: hashApiKey(jwt), jwtPreview: previewApiKey(jwt), ...stored }
-		const id = randomUUID()
-		await prisma.$executeRaw`
-			INSERT INTO "Token" ("id", "userId", "jwt", "jwtHash", "jwtPreview", "expiredAt", "name")
-			VALUES (${id}, 'owner', ${jwt}, ${jwtHash}, ${jwtPreview}, ${expiredAt}, ${name})`
-		return { id, jwt }
-	}
-
-	// Whole rows, with the column the Prisma client ignores.
+	// Whole rows, whatever the Prisma client knows of them.
 	const readRows = () => prisma.$queryRaw`SELECT * FROM "Token" ORDER BY "id"`
-
-	// The migration file itself, on a table that already holds keys.
-	async function runMigration() {
-		const client = new Client({ connectionString: process.env.DATABASE_URL })
-		await client.connect()
-		try {
-			await client.query(readFileSync('prisma/migrations/20261226100000_erase_plaintext_keys/migration.sql', 'utf8'))
-		} finally {
-			await client.end()
-		}
-	}
 
 	const callApi = jwt =>
 		GET(new Request('https://forvoyez.com/api/tokens', { headers: { Authorization: `Bearer ${jwt}` } }))
@@ -196,47 +171,6 @@ describe('API keys kept only as a hash', () => {
 	})
 	afterEach(() => vi.unstubAllEnvs())
 
-	it.each([
-		['with its hash', {}],
-		['without its hash', { jwtHash: null, jwtPreview: null }],
-	])('erases an old key stored %s, still accepts it, and refuses it once deleted', async (_, stored) => {
-		const { id, jwt } = await createOldKey('old key', stored)
-		await runMigration()
-
-		const [row] = await readRows()
-		expect(row).toMatchObject({ jwt: null, jwtHash: hashApiKey(jwt), jwtPreview: previewApiKey(jwt) })
-		const response = await callApi(jwt)
-		expect(response.status).toBe(200)
-		expect(await response.json()).toMatchObject({ token: { name: 'old key' }, user: { credits: 3, id: 'owner' } })
-		expect(await getAllToken()).toMatchObject([{ id, jwt: previewApiKey(jwt) }])
-
-		expect(await deleteToken(id)).toEqual({ id })
-		expect((await callApi(jwt)).status).toBe(401)
-	})
-
-	it('accepts a key the previous version writes after the migration, and erases it when run again', async () => {
-		await createOldKey('before')
-		await runMigration()
-		const [before] = await readRows()
-
-		const { id, jwt } = await createOldKey('during the switch')
-		expect((await callApi(jwt)).status).toBe(200)
-		await runMigration()
-		const rows = await readRows()
-		expect(rows).toContainEqual(before)
-		expect(rows.find(row => row.id === id)).toMatchObject({ jwt: null, jwtHash: hashApiKey(jwt) })
-		expect((await callApi(jwt)).status).toBe(200)
-
-		await runMigration()
-		expect(await readRows()).toEqual(rows)
-	})
-
-	it('does not erase a key whose hash is not its own', async () => {
-		const { jwt } = await createOldKey('wrong hash', { jwtHash: hashApiKey('another key') })
-		await runMigration()
-		expect(await readRows()).toMatchObject([{ jwt, jwtHash: hashApiKey('another key') }])
-	})
-
 	it('never stores a new key in full, and shows it only once', async () => {
 		const created = await createToken({ createdAt: new Date(), expiredAt, name: 'new key' })
 		expect(created).toEqual({
@@ -245,7 +179,7 @@ describe('API keys kept only as a hash', () => {
 			jwt_shortened: previewApiKey(created.jwt),
 		})
 		const rows = await readRows()
-		expect(rows).toMatchObject([{ jwt: null, jwtHash: hashApiKey(created.jwt) }])
+		expect(rows).toMatchObject([{ jwtHash: hashApiKey(created.jwt), jwtPreview: previewApiKey(created.jwt) }])
 		expect(JSON.stringify(rows)).not.toContain(created.jwt)
 		expect((await callApi(created.jwt)).status).toBe(200)
 
@@ -259,9 +193,31 @@ describe('API keys kept only as a hash', () => {
 	})
 
 	it('does not accept the hash of a key as a key', async () => {
-		const { jwt } = await createOldKey()
-		await runMigration()
+		const { jwt } = await createToken({ createdAt: new Date(), expiredAt, name: 'key' })
 		expect((await callApi(hashApiKey(jwt))).status).toBe(401)
 		expect(await findActiveApiToken(hashApiKey(jwt), 'owner')).toBeNull()
+	})
+
+	// The migration file itself, on a temporary table: it hides the real one for
+	// this connection only.
+	it.each([
+		['refuses to drop the column while a full key is left', 'full-key'],
+		['drops the column once every key is erased', null],
+	])('%s', async (_, key) => {
+		const migration = readFileSync('prisma/migrations/20261227100000_drop_plaintext_keys/migration.sql', 'utf8')
+		const client = new Client({ connectionString: process.env.DATABASE_URL })
+		await client.connect()
+		try {
+			await client.query('CREATE TEMP TABLE "Token" ("id" TEXT, "jwt" TEXT UNIQUE)')
+			await client.query(`INSERT INTO "Token" VALUES ('key-1', $1)`, [key])
+			const run = client.query(migration)
+			if (key) await expect(run).rejects.toThrow('1 API key(s) still stored in full')
+			else await run
+
+			const { rows } = await client.query('SELECT * FROM "Token"')
+			expect(rows).toEqual([key ? { id: 'key-1', jwt: key } : { id: 'key-1' }])
+		} finally {
+			await client.end()
+		}
 	})
 })
