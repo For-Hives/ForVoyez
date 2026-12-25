@@ -100,14 +100,9 @@ export async function chargeOneCredit(userId, { tokenId = null, reason }, work) 
 	return result
 }
 
-// The Token row of an API key, found by its hash. A key without a hash was
-// created by the previous version of the app while this one was being deployed:
-// it is found by its value, as before.
+// The Token row of an API key, found by its hash: the key itself is not stored.
 async function findTokenByKey(jwt, client = db) {
-	return (
-		(await client.orm.public.Token.where({ jwtHash: hashApiKey(jwt) }).first()) ??
-		(await client.orm.public.Token.where({ jwt }).first())
-	)
+	return await client.orm.public.Token.where({ jwtHash: hashApiKey(jwt) }).first()
 }
 
 // Function to find the API token behind a verified JWT. Returns the Token row

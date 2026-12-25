@@ -6,7 +6,6 @@ model Token {
   id         String   @id @default(uuid())
   user       User     @relation(fields: [userId], references: [clerkId])
   userId     String
-  jwt        String?  @unique // the full key: to be erased, jwtHash replaces it
   jwtHash    String?  @unique // SHA-256 of the key (hex)
   jwtPreview String? // what the dashboard shows
   createdAt  DateTime @default(now())

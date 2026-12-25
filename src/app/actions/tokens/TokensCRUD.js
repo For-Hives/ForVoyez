@@ -41,9 +41,7 @@ export async function createToken(input) {
 		expiredAt: new Date(token.expiredAt),
 		name: token.name,
 		userId: userId,
-		// still written so that the previous version of the app, if we have to
-		// go back to it, knows the keys created in the meantime
-		jwt: jwt,
+		// never the key itself
 		jwtHash: hashApiKey(jwt),
 		jwtPreview: jwt_shortened,
 	})
@@ -67,7 +65,7 @@ export async function deleteToken(tokenId) {
 		throw new Error('You do not have permission to delete this token')
 	}
 
-	// the id only, not the whole row: it holds the key
+	// the id only, not the whole row: the hash stays on the server
 	return requireRow(await db.orm.public.Token.where({ userId, id: tokenId }).select('id').deleteFirst(), 'Token')
 }
 
@@ -80,9 +78,9 @@ export async function getAllToken() {
 
 	const result = await db.orm.public.Token.where({ userId }).all()
 
-	// the preview only: neither the key nor its hash goes to the browser
-	return result.map(({ jwt, jwtHash, jwtPreview, ...token }) => ({
+	// the preview only: the hash does not go to the browser
+	return result.map(({ jwtHash, jwtPreview, ...token }) => ({
 		...token,
-		jwt: jwtPreview ?? previewApiKey(jwt),
+		jwt: jwtPreview ?? '',
 	}))
 }

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'765a6c299cef9fc208096475a3102818aa97839a4a3dfba6f3ebb25329d413cd'>;
+  StorageHashBase<'bf0ebdbd6e6affb547a3c59db59f327ccf9e93addbac9b01fbed68120175383b'>;
 export type ExecutionHash =
   ExecutionHashBase<'228eb7becc2248b10b91814da976903d01cd473997b54a8f3443c5c02522c074'>;
 export type ProfileHash =
@@ -367,7 +367,6 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['Token']['createdAt'];
     expiredAt: FieldOutputTypes['public']['Token']['expiredAt'];
     id: FieldOutputTypes['public']['Token']['id'];
-    jwt: FieldOutputTypes['public']['Token']['jwt'];
     jwtHash: FieldOutputTypes['public']['Token']['jwtHash'];
     jwtPreview: FieldOutputTypes['public']['Token']['jwtPreview'];
     name: FieldOutputTypes['public']['Token']['name'];
@@ -740,12 +739,6 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly jwt: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                  readonly many: false;
-                };
                 readonly jwtHash: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -777,11 +770,6 @@ type ContractBase = Omit<
                 {
                   readonly name: 'Token_jwtHash_key';
                   readonly columns: readonly ['jwtHash'];
-                  readonly unique: true;
-                },
-                {
-                  readonly name: 'Token_jwt_key';
-                  readonly columns: readonly ['jwt'];
                   readonly unique: true;
                 },
                 {
@@ -1298,10 +1286,6 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly jwt: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
               readonly jwtHash: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -1348,7 +1332,6 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly expiredAt: { readonly column: 'expiredAt' };
                 readonly id: { readonly column: 'id' };
-                readonly jwt: { readonly column: 'jwt' };
                 readonly jwtHash: { readonly column: 'jwtHash' };
                 readonly jwtPreview: { readonly column: 'jwtPreview' };
                 readonly name: { readonly column: 'name' };

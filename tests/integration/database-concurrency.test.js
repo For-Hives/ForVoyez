@@ -8,7 +8,6 @@ import { createToken, deleteToken, getAllToken } from '@/app/actions/tokens/Toke
 import { GET } from '@/app/api/tokens/route'
 import { hashApiKey, previewApiKey } from '@/helpers/apiKey'
 import { chargeOneCredit, findActiveApiToken, getUsageByToken, NoCreditsLeftError } from '@/services/database.service'
-import { generateJwt } from '@/services/jwt.service'
 import { closeDatabase, db } from '@/services/prisma.service'
 import { processWebhook, saveWebhooks } from '@/services/webhook.service'
 
@@ -114,17 +113,17 @@ describe('real PostgreSQL concurrency and authorization', () => {
 		await db.orm.public.User.create({ clerkId: 'owner' })
 		const token = await db.orm.public.Token.create({
 			userId: 'owner',
-			jwt: 'real-db-token',
+			jwtHash: hashApiKey('real-db-token'),
 			name: 'test',
 			expiredAt: new Date(Date.now() + 60000),
 		})
-		expect(await findActiveApiToken(token.jwt, 'other')).toBeNull()
+		expect(await findActiveApiToken('real-db-token', 'other')).toBeNull()
 		auth.mockResolvedValue({ userId: 'other' })
 		await expect(deleteToken(token.id)).rejects.toThrow('permission')
-		expect(await findActiveApiToken(token.jwt, 'owner')).toMatchObject({ id: token.id })
+		expect(await findActiveApiToken('real-db-token', 'owner')).toMatchObject({ id: token.id })
 		auth.mockResolvedValue({ userId: 'owner' })
 		await deleteToken(token.id)
-		expect(await findActiveApiToken(token.jwt, 'owner')).toBeNull()
+		expect(await findActiveApiToken('real-db-token', 'owner')).toBeNull()
 	})
 
 	it('aggregates reserved JavaScript property names as ordinary token names', async () => {
@@ -133,7 +132,7 @@ describe('real PostgreSQL concurrency and authorization', () => {
 			['__proto__', 'constructor', 'toString'].map(async name => {
 				const token = await db.orm.public.Token.create({
 					userId: 'owner',
-					jwt: name,
+					jwtHash: hashApiKey(name),
 					name,
 					expiredAt: new Date(Date.now() + 60000),
 				})
@@ -172,22 +171,15 @@ describe('real PostgreSQL concurrency and authorization', () => {
 	})
 })
 
-describe('API keys found by their hash', () => {
+describe('API keys kept only as a hash', () => {
 	const expiredAt = new Date(Date.now() + 10 * 365 * 24 * 60 * 60 * 1000)
 
-	// A key as the previous version of the app stored it: the full value, nothing else.
-	async function createOldKey(name = 'old key') {
-		const jwt = await generateJwt({ createdAt: new Date(), expiredAt, name, userId: 'owner' })
-		await db.orm.public.Token.create({ expiredAt, jwt, name, userId: 'owner' })
-		return jwt
-	}
-
-	// The migration file itself, on a table that already holds keys.
-	async function runMigration() {
+	// Whole rows, whatever the Prisma client knows of them.
+	async function readRows() {
 		const client = new Client({ connectionString: process.env.DATABASE_URL })
 		await client.connect()
 		try {
-			await client.query(readFileSync('prisma/migrations/20261224100000_token_hash/migration.sql', 'utf8'))
+			return (await client.query('SELECT * FROM "Token" ORDER BY "id"')).rows
 		} finally {
 			await client.end()
 		}
@@ -202,40 +194,16 @@ describe('API keys found by their hash', () => {
 	})
 	afterEach(() => vi.unstubAllEnvs())
 
-	it('keeps an old key working before the migration, after it, and once its value is erased', async () => {
-		const jwt = await createOldKey()
-		expect((await callApi(jwt)).status).toBe(200)
-
-		await runMigration()
-		const [row] = await db.orm.public.Token.all()
-		// the SQL and the app agree, and the key is still there
-		expect(row).toMatchObject({ jwt, jwtHash: hashApiKey(jwt), jwtPreview: previewApiKey(jwt) })
-		expect((await callApi(jwt)).status).toBe(200)
-
-		await db.orm.public.Token.where(all()).updateAndCount({ jwt: null })
-		const response = await callApi(jwt)
-		expect(response.status).toBe(200)
-		expect(await response.json()).toMatchObject({ token: { name: 'old key' }, user: { credits: 3, id: 'owner' } })
-	})
-
-	it('can run the migration again without changing anything', async () => {
-		await createOldKey('first')
-		await runMigration()
-		await createToken({ createdAt: new Date(), expiredAt, name: 'second' })
-		const before = await db.orm.public.Token.orderBy(token => token.id.asc()).all()
-		await runMigration()
-		expect(await db.orm.public.Token.orderBy(token => token.id.asc()).all()).toEqual(before)
-	})
-
-	it('stores a new key with its hash and never sends the hash or the key back to the dashboard', async () => {
+	it('never stores a new key in full, and shows it only once', async () => {
 		const created = await createToken({ createdAt: new Date(), expiredAt, name: 'new key' })
 		expect(created).toEqual({
 			id: expect.any(String),
 			jwt: expect.any(String),
 			jwt_shortened: previewApiKey(created.jwt),
 		})
-		// the previous version of the app can still find it
-		expect(await db.orm.public.Token.where({ jwt: created.jwt }).first()).toMatchObject({ id: created.id })
+		const rows = await readRows()
+		expect(rows).toMatchObject([{ jwtHash: hashApiKey(created.jwt), jwtPreview: previewApiKey(created.jwt) }])
+		expect(JSON.stringify(rows)).not.toContain(created.jwt)
 		expect((await callApi(created.jwt)).status).toBe(200)
 
 		const listed = JSON.stringify(await getAllToken())
@@ -248,9 +216,31 @@ describe('API keys found by their hash', () => {
 	})
 
 	it('does not accept the hash of a key as a key', async () => {
-		const jwt = await createOldKey()
-		await runMigration()
+		const { jwt } = await createToken({ createdAt: new Date(), expiredAt, name: 'key' })
 		expect((await callApi(hashApiKey(jwt))).status).toBe(401)
 		expect(await findActiveApiToken(hashApiKey(jwt), 'owner')).toBeNull()
+	})
+
+	// The migration file itself, on a temporary table: it hides the real one for
+	// this connection only.
+	it.each([
+		['refuses to drop the column while a full key is left', 'full-key'],
+		['drops the column once every key is erased', null],
+	])('%s', async (_, key) => {
+		const migration = readFileSync('prisma/migrations/20261227100000_drop_plaintext_keys/migration.sql', 'utf8')
+		const client = new Client({ connectionString: process.env.DATABASE_URL })
+		await client.connect()
+		try {
+			await client.query('CREATE TEMP TABLE "Token" ("id" TEXT, "jwt" TEXT UNIQUE)')
+			await client.query(`INSERT INTO "Token" VALUES ('key-1', $1)`, [key])
+			const run = client.query(migration)
+			if (key) await expect(run).rejects.toThrow('1 API key(s) still stored in full')
+			else await run
+
+			const { rows } = await client.query('SELECT * FROM "Token"')
+			expect(rows).toEqual([key ? { id: 'key-1', jwt: key } : { id: 'key-1' }])
+		} finally {
+			await client.end()
+		}
 	})
 })

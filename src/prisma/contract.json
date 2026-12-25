@@ -436,13 +436,6 @@
                   "kind": "scalar"
                 }
               },
-              "jwt": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
               "jwtHash": {
                 "nullable": true,
                 "type": {
@@ -515,9 +508,6 @@
                 },
                 "id": {
                   "column": "id"
-                },
-                "jwt": {
-                  "column": "jwt"
                 },
                 "jwtHash": {
                   "column": "jwtHash"
@@ -1226,11 +1216,6 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
-                "jwt": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": true
-                },
                 "jwtHash": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -1281,13 +1266,6 @@
                     "jwtHash"
                   ],
                   "name": "Token_jwtHash_key",
-                  "unique": true
-                },
-                {
-                  "columns": [
-                    "jwt"
-                  ],
-                  "name": "Token_jwt_key",
                   "unique": true
                 },
                 {
@@ -1582,7 +1560,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "765a6c299cef9fc208096475a3102818aa97839a4a3dfba6f3ebb25329d413cd"
+    "storageHash": "bf0ebdbd6e6affb547a3c59db59f327ccf9e93addbac9b01fbed68120175383b"
   },
   "execution": {
     "executionHash": "228eb7becc2248b10b91814da976903d01cd473997b54a8f3443c5c02522c074",

@@ -34,11 +34,11 @@
 		"*.{js,jsx,mjs,cjs,ts,tsx,json,jsonc,css}": "biome check --write --error-on-warnings --no-errors-on-unmatched"
 	},
 	"dependencies": {
-		"@ai-sdk/openai": "4.0.143",
+		"@ai-sdk/openai": "4.0.144",
 		"@clerk/nextjs": "7.15.3",
 		"@headlessui/react": "2.2.10",
 		"@heroicons/react": "2.2.0",
-		"@hookform/resolvers": "7.0.26",
+		"@hookform/resolvers": "7.0.27",
 		"@lemonsqueezy/lemonsqueezy.js": "4.0.0",
 		"@prisma/orm-family-sql": "8.0.1",
 		"@prisma/orm-framework": "8.0.1",
@@ -48,7 +48,7 @@
 		"@prisma/prisma7": "7.10.1",
 		"@rive-app/react-canvas": "4.45.0",
 		"@tailwindcss/forms": "0.5.11",
-		"ai": "7.1.18",
+		"ai": "7.1.20",
 		"clsx": "2.1.1",
 		"date-fns": "4.4.0",
 		"form-data": "4.0.7",
@@ -90,7 +90,7 @@
 		"prisma": "8.0.1",
 		"tailwindcss": "4.3.5",
 		"typescript": "7.1.2",
-		"vite": "8.4.5",
+		"vite": "8.4.6",
 		"vitest": "5.1.2",
 		"vitest-mock-extended": "6.0.1"
 	}
