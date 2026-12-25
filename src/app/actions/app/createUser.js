@@ -15,6 +15,6 @@ export async function createUser() {
 		throw new Error('You must be logged to create a user')
 	}
 
-	const { created } = await createUserIfMissing({ updatedAt: new Date().toISOString(), clerkId: userId })
+	const { created } = await createUserIfMissing({ updatedAt: new Date(), clerkId: userId })
 	return { created }
 }

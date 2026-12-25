@@ -34,7 +34,7 @@ vi.mock('next/server', () => ({ after: vi.fn() }))
 vi.mock('@/services/lemonsqueezy.service')
 vi.mock('@/services/prisma.service', async () => {
 	const { database } = await vi.importActual('/tests/unit/mocks/webhook-idempotency.db')
-	return { prisma: database.client }
+	return { db: database.db }
 })
 
 const SECRET = 'fake-webhook-secret'

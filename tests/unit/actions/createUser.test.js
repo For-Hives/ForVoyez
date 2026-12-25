@@ -16,7 +16,7 @@ vi.mock('@clerk/nextjs/server')
 
 // the insertion that skips an existing row: INSERT ... ON CONFLICT DO NOTHING
 const INSERT_IF_MISSING = {
-	data: [{ clerkId: 'user123', updatedAt: expect.any(String) }],
+	data: [{ clerkId: 'user123', updatedAt: expect.any(Date) }],
 	skipDuplicates: true,
 }
 
@@ -69,7 +69,7 @@ describe('createUser', () => {
 		auth.mockResolvedValue({ userId: 'user123' })
 		prisma.user.createMany.mockRejectedValue(new Error('connection failed'))
 		await expect(createUser()).rejects.toThrow('connection failed')
-		prisma.user.createMany.mockRejectedValue(Object.assign(new Error('duplicate'), { code: 'P2002' }))
+		prisma.user.createMany.mockRejectedValue(Object.assign(new Error('duplicate'), { sqlState: '23505' }))
 		await expect(createUser()).rejects.toThrow('duplicate')
 	})
 })

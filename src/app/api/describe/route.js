@@ -14,7 +14,7 @@ import {
 	UnsupportedImageError,
 } from '@/services/imageDescription.service'
 import { verifyJwt } from '@/services/jwt.service'
-import { prisma } from '@/services/prisma.service'
+import { db } from '@/services/prisma.service'
 import { trackDescribeCall } from '@/services/serverAnalytics.service'
 
 const INVALID_IMAGE = 'Bad Request, Invalid image file'
@@ -65,11 +65,7 @@ async function describeImage(request, seen) {
 
 		// fail fast when the user has no credit left (the charge below is the
 		// authoritative, atomic check)
-		const user = await prisma.user.findUnique({
-			where: {
-				clerkId: payload.userId,
-			},
-		})
+		const user = await db.orm.public.User.where({ clerkId: payload.userId }).first()
 
 		if (!user || user.credits <= 0) {
 			console.error('Unauthorized, no credit left, user:', payload.userId)

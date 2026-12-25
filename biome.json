@@ -8,7 +8,7 @@
 	},
 	"files": {
 		"ignoreUnknown": false,
-		"includes": ["**", "!pnpm-lock.yaml", "!**/*.svg", "!**/*.yml", "!**/*.yaml", "!**/*.md"],
+		"includes": ["**", "!pnpm-lock.yaml", "!**/*.svg", "!**/*.yml", "!**/*.yaml", "!**/*.md", "!src/prisma"],
 		"maxSize": 1048576
 	},
 	"formatter": {

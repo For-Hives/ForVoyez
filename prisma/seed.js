@@ -1,10 +1,14 @@
 const { forEachInSequence } = require('../src/helpers/forEachInSequence.js')
-const { PrismaPg } = require('@prisma/adapter-pg')
+const { default: postgres } = require('@prisma/orm-postgres/runtime')
+const { contractFromJson } = require('@prisma/orm-postgres/static')
 
-const { PrismaClient } = require('../src/generated/prisma/client.ts')
+const contractJson = require('../src/prisma/contract.json')
 
-const prisma = new PrismaClient({
-	adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+const db = postgres({
+	contract: contractFromJson(contractJson),
+	url: process.env.DATABASE_URL,
+	// the migrations stay with Prisma 7: no Prisma 8 signature in the database
+	verifyContractSignature: false,
 })
 
 // user data
@@ -424,30 +428,22 @@ const usageData = [
 
 async function main() {
 	await forEachInSequence(userData, async u => {
-		const user = await prisma.user.create({
-			data: u,
-		})
+		const user = await db.orm.public.User.create(u)
 		process.stdout.write(`Created user with id: ${user.clerkId}\n`)
 	})
 
 	await forEachInSequence(planData, async p => {
-		const plan = await prisma.plan.create({
-			data: p,
-		})
+		const plan = await db.orm.public.Plan.create(p)
 		process.stdout.write(`Created plan with id: ${plan.id}\n`)
 	})
 
 	await forEachInSequence(subscriptionData, async s => {
-		const subscription = await prisma.subscription.create({
-			data: s,
-		})
+		const subscription = await db.orm.public.Subscription.create(s)
 		process.stdout.write(`Created subscription with id: ${subscription.id}\n`)
 	})
 
 	await forEachInSequence(usageData, async u => {
-		const usage = await prisma.usage.create({
-			data: u,
-		})
+		const usage = await db.orm.public.Usage.create(u)
 		process.stdout.write(`Created usage with id: ${usage.id}\n`)
 	})
 
@@ -456,10 +452,10 @@ async function main() {
 
 main()
 	.then(async () => {
-		await prisma.$disconnect()
+		await db.close()
 	})
 	.catch(async e => {
 		console.error(e)
-		await prisma.$disconnect()
+		await db.close()
 		process.exit(1)
 	})

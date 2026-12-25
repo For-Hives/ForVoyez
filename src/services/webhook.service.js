@@ -1,8 +1,10 @@
 // methode to save webhooks in the database with prisma
+import { and, or } from '@prisma/orm-postgres/orm-client'
+import { requireRow } from '@/helpers/requireRow'
 import { updateCredits } from '@/services/database.service'
 import { ensureUser } from '@/services/ensureUser.service'
 import { logger } from '@/services/logger.service'
-import { prisma } from '@/services/prisma.service'
+import { db } from '@/services/prisma.service'
 
 // Events that add credits. Each one pays for one Lemon Squeezy resource,
 // `data.id`: the order (order_created) or the subscription invoice
@@ -35,7 +37,6 @@ const STATUS_EVENT_STATUSES = new Set(['active', 'cancelled'])
 const TRANSACTION_OPTIONS = {
 	isolationLevel: 'ReadCommitted',
 	timeout: 15_000,
-	maxWait: 5_000,
 }
 
 // The name and billing cycle of the plan sold as the Lemon Squeezy variant
@@ -43,10 +44,9 @@ const TRANSACTION_OPTIONS = {
 // read its plan (subscription_cancelled, subscription_resumed): read by the
 // listener, after the response and outside the transaction of the event.
 export async function getPlanLabel(variantId) {
-	const plan = await prisma.plan.findUnique({
-		select: { billingCycle: true, name: true },
-		where: { variantId: String(variantId) },
-	})
+	const plan = await db.orm.public.Plan.where({ variantId: String(variantId) })
+		.select('billingCycle', 'name')
+		.first()
 	return planLabel(plan)
 }
 
@@ -66,9 +66,7 @@ export async function getPlanLabel(variantId) {
 // route counts purchases with it; what it throws is ignored.
 export async function processWebhook(id, onProcessed) {
 	// get the webhook by id
-	const webhook = await prisma.webhookEvent.findUnique({
-		where: { id: id },
-	})
+	const webhook = await db.orm.public.WebhookEvent.where({ id: id }).first()
 
 	if (!webhook) {
 		return false
@@ -79,11 +77,11 @@ export async function processWebhook(id, onProcessed) {
 
 	let result
 	try {
-		result = await prisma.$transaction(tx => processInTransaction(tx, webhook), TRANSACTION_OPTIONS)
+		result = await db.transaction(tx => processInTransaction(tx, webhook), TRANSACTION_OPTIONS)
 	} catch (error) {
 		// Prisma errors can echo the query arguments (customer name/email): log
 		// only the error kind, the full message goes to the WebhookEvent row.
-		console.error(`webhook ${id} (${webhook.eventName}) processing failed:`, error.code ?? error.name)
+		console.error(`webhook ${id} (${webhook.eventName}) processing failed:`, error.code ?? error.sqlState ?? error.name)
 		await recordProcessingError(id, error)
 		return false
 	}
@@ -112,13 +110,11 @@ export async function saveWebhooks(webhooks) {
 	await ensureUser({ clerkId: userId, customerId })
 
 	// save the webhooks in the database
-	const webhook = await prisma.webhookEvent.create({
-		data: {
-			eventName: webhooks.meta.event_name,
-			body: JSON.stringify(webhooks),
-			customerId,
-			userId,
-		},
+	const webhook = await db.orm.public.WebhookEvent.create({
+		eventName: webhooks.meta.event_name,
+		body: JSON.stringify(webhooks),
+		customerId,
+		userId,
 	})
 
 	logger.info('webhook saved in the database')
@@ -136,16 +132,15 @@ async function findProcessedDuplicate(tx, webhook, parsed_webhook) {
 	}
 
 	// a user only has a handful of these events: compare the stored payloads
-	const processedEvents = await tx.webhookEvent.findMany({
-		where: {
-			eventName: webhook.eventName,
-			id: { not: webhook.id },
-			userId: webhook.userId,
-			processed: true,
-		},
-		select: { body: true, id: true },
-		orderBy: { id: 'asc' },
+	const processedEvents = await tx.orm.public.WebhookEvent.where({
+		eventName: webhook.eventName,
+		userId: webhook.userId,
+		processed: true,
 	})
+		.where(event => event.id.neq(webhook.id))
+		.select('body', 'id')
+		.orderBy(event => event.id.asc())
+		.all()
 
 	return (
 		processedEvents.find(
@@ -165,15 +160,11 @@ async function hasNewerProcessedUpdate(tx, event, payload, subscriptionId) {
 		return false
 	}
 
-	const updates = await tx.webhookEvent.findMany({
-		where: {
-			eventName: { in: ['subscription_updated', 'subscription_plan_changed'] },
-			id: { not: event.id },
-			userId: event.userId,
-			processed: true,
-		},
-		select: { eventName: true, body: true },
-	})
+	const updates = await tx.orm.public.WebhookEvent.where({ userId: event.userId, processed: true })
+		.where(other => other.eventName.in(['subscription_updated', 'subscription_plan_changed']))
+		.where(other => other.id.neq(event.id))
+		.select('eventName', 'body')
+		.all()
 
 	return updates.some(update => {
 		const other = parseBody(update.body)
@@ -199,20 +190,15 @@ async function hasNewerProcessedUpdate(tx, event, payload, subscriptionId) {
 //   processed, but hours or days before this invoice.
 async function hasProcessedPlanChange(tx, subscription, userId, invoiceCreatedAt) {
 	// a user only has a handful of these events: compare the stored payloads
-	const planChanges = await tx.webhookEvent.findMany({
-		where: {
-			OR: [
-				{ eventName: 'subscription_plan_changed' },
-				{
-					processingError: { startsWith: PLAN_CHANGE_NOTE },
-					eventName: 'subscription_updated',
-				},
-			],
-			processed: true,
-			userId: userId,
-		},
-		select: { eventName: true, body: true },
-	})
+	const planChanges = await tx.orm.public.WebhookEvent.where({ processed: true, userId: userId })
+		.where(event =>
+			or(
+				event.eventName.eq('subscription_plan_changed'),
+				and(event.eventName.eq('subscription_updated'), event.processingError.like(`${PLAN_CHANGE_NOTE}%`))
+			)
+		)
+		.select('eventName', 'body')
+		.all()
 
 	return planChanges.some(event => {
 		const payload = parseBody(event.body)
@@ -286,18 +272,23 @@ async function processInTransaction(tx, webhook) {
 	// grant cannot interleave: two deliveries at the same time credit once.
 	const key = idempotencyKey(webhook.eventName, parsed_webhook)
 	if (key) {
-		await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`
+		// ::text: the function returns void, which has no Prisma type
+		await tx.query(
+			tx.raw.sql`SELECT pg_advisory_xact_lock(hashtext(${key}))::text AS locked`
+				.returnsRow({ locked: 'pg/text@1' })
+				.build()
+		)
 	}
 
 	const duplicateOf = await findProcessedDuplicate(tx, webhook, parsed_webhook)
 	if (duplicateOf) {
-		await tx.webhookEvent.update({
-			data: {
+		requireRow(
+			await tx.orm.public.WebhookEvent.where({ id: id }).updateFirst({
 				processingError: `Duplicate of webhook event ${duplicateOf.id}, already processed: skipped`,
 				processed: true,
-			},
-			where: { id: id },
-		})
+			}),
+			'WebhookEvent'
+		)
 		return { duplicateOf }
 	}
 
@@ -333,10 +324,12 @@ async function processInTransaction(tx, webhook) {
 
 	// the webhook is processed, update the webhook (a plan change applied by
 	// subscription_updated keeps a note, see hasProcessedPlanChange)
-	await tx.webhookEvent.update({
-		data: note ? { processingError: note, processed: true } : { processed: true },
-		where: { id: id },
-	})
+	requireRow(
+		await tx.orm.public.WebhookEvent.where({ id: id }).updateFirst(
+			note ? { processingError: note, processed: true } : { processed: true }
+		),
+		'WebhookEvent'
+	)
 	return { duplicateOf: null, outcome }
 }
 
@@ -352,26 +345,19 @@ async function processOrderCreated(tx, parsed_webhook) {
 	const customerId = toIntOrNull(parsed_webhook.data.attributes.customer_id) // Lemon Squeezy customer ID
 
 	// check if the user already exists
-	let user = await tx.user.findUnique({
-		where: {
-			clerkId: userId,
-		},
-	})
+	let user = await tx.orm.public.User.where({
+		clerkId: userId,
+	}).first()
 
 	if (!user) {
 		// create a new user in the database if they don't exist
-		user = await tx.user.create({
-			data: {
-				customerId: customerId,
-				clerkId: userId,
-			},
+		user = await tx.orm.public.User.create({
+			customerId: customerId,
+			clerkId: userId,
 		})
 	} else if (!user.customerId) {
 		// update the user's customerId if it's not already set
-		await tx.user.update({
-			data: { customerId: customerId },
-			where: { clerkId: userId },
-		})
+		requireRow(await tx.orm.public.User.where({ clerkId: userId }).updateFirst({ customerId: customerId }), 'User')
 	}
 
 	// check if the order is paid
@@ -380,11 +366,9 @@ async function processOrderCreated(tx, parsed_webhook) {
 		const variantId = parsed_webhook.data.attributes.first_order_item.variant_id.toString()
 
 		// get the plan associated with the variantId
-		const plan = await tx.plan.findUnique({
-			where: {
-				variantId: variantId,
-			},
-		})
+		const plan = await tx.orm.public.Plan.where({
+			variantId: variantId,
+		}).first()
 
 		if (!plan) {
 			throw new Error(`Plan not found for variant ${variantId}, sync the plans (/api/sync) and reprocess`)
@@ -402,16 +386,16 @@ async function processOrderCreated(tx, parsed_webhook) {
 
 // private function to process the webhook "subscription_cancelled", to update the status of the subscription
 async function processSubscriptionCancelled(tx, webhook) {
-	await tx.subscription.update({
-		data: {
+	requireRow(
+		await tx.orm.public.Subscription.where({
+			lemonSqueezyId: webhook.data.attributes.first_subscription_item.subscription_id.toString(),
+		}).updateFirst({
 			endsAt: webhook.data.attributes.ends_at,
 			statusFormatted: 'Cancelled',
 			status: 'cancelled',
-		},
-		where: {
-			lemonSqueezyId: webhook.data.attributes.first_subscription_item.subscription_id.toString(),
-		},
-	})
+		}),
+		'Subscription'
+	)
 	// the plan is not read here: its variant names it (see getPlanLabel)
 	return subscriptionChange('cancelled', { variantId: webhook.data.attributes.variant_id })
 }
@@ -419,31 +403,27 @@ async function processSubscriptionCancelled(tx, webhook) {
 async function processSubscriptionCreated(tx, webhook) {
 	// A redelivery (lost answer, Resend): the subscription is already created.
 	// Creating it again would fail on its unique Lemon Squeezy id.
-	const existing = await tx.subscription.findUnique({
-		where: { lemonSqueezyId: String(webhook.data.id) },
-	})
+	const existing = await tx.orm.public.Subscription.where({ lemonSqueezyId: String(webhook.data.id) }).first()
 	if (existing) {
 		logger.info(`subscription ${webhook.data.id}: already created, skipped`)
 		return null
 	}
 
 	// Get the user based on the Clerk user ID
-	const user = await tx.user.findUnique({
-		where: {
-			clerkId: webhook.meta.custom_data.user_id,
-		},
-	})
+	const user = await tx.orm.public.User.where({
+		clerkId: webhook.meta.custom_data.user_id,
+	}).first()
 
 	if (user) {
 		// Update the user's customerId if it's not already set
 		if (!user.customerId) {
-			await tx.user.update({
-				data: {
+			requireRow(
+				await tx.orm.public.User.where({ clerkId: webhook.meta.custom_data.user_id }).updateFirst({
 					// User.customerId is an Int column
 					customerId: toIntOrNull(webhook.data.attributes.customer_id),
-				},
-				where: { clerkId: webhook.meta.custom_data.user_id },
-			})
+				}),
+				'User'
+			)
 		}
 	} else {
 		console.error('User not found for userId:', webhook.meta.custom_data.user_id)
@@ -451,34 +431,30 @@ async function processSubscriptionCreated(tx, webhook) {
 
 	// link plan with variantId
 	const variantId = webhook.data.attributes.variant_id.toString()
-	const plan = await tx.plan.findUnique({
-		where: {
-			variantId: variantId,
-		},
-	})
+	const plan = await tx.orm.public.Plan.where({
+		variantId: variantId,
+	}).first()
 
 	if (!plan) {
 		throw new Error(`Plan not found for variant ${variantId}, sync the plans (/api/sync) and reprocess`)
 	}
 
 	// create a new subscription in the database for the user
-	await tx.subscription.create({
-		data: {
-			customerId: webhook.data.attributes.customer_id.toString(),
-			statusFormatted: webhook.data.attributes.status_formatted,
-			trialEndsAt: webhook.data.attributes.trial_ends_at,
-			renewsAt: webhook.data.attributes.renews_at,
-			orderId: webhook.data.attributes.order_id,
-			email: webhook.data.attributes.user_email,
-			userId: webhook.meta.custom_data.user_id,
-			name: webhook.data.attributes.user_name,
-			endsAt: webhook.data.attributes.ends_at,
-			status: webhook.data.attributes.status,
-			lemonSqueezyId: webhook.data.id,
-			isUsageBased: false,
-			isPaused: false,
-			planId: plan.id,
-		},
+	await tx.orm.public.Subscription.create({
+		customerId: webhook.data.attributes.customer_id.toString(),
+		statusFormatted: webhook.data.attributes.status_formatted,
+		trialEndsAt: webhook.data.attributes.trial_ends_at,
+		renewsAt: webhook.data.attributes.renews_at,
+		orderId: webhook.data.attributes.order_id,
+		email: webhook.data.attributes.user_email,
+		userId: webhook.meta.custom_data.user_id,
+		name: webhook.data.attributes.user_name,
+		endsAt: webhook.data.attributes.ends_at,
+		status: webhook.data.attributes.status,
+		lemonSqueezyId: webhook.data.id,
+		isUsageBased: false,
+		isPaused: false,
+		planId: plan.id,
 	})
 	return subscriptionChange('created', { plan: planLabel(plan) })
 }
@@ -512,11 +488,9 @@ async function processSubscriptionPaymentSuccess(tx, webhook) {
 	}
 
 	// Find the user in the database based on the Clerk user ID
-	const user = await tx.user.findUnique({
-		where: {
-			clerkId: userId,
-		},
-	})
+	const user = await tx.orm.public.User.where({
+		clerkId: userId,
+	}).first()
 
 	// Nothing is credited: fail (processed stays false, processingError set) so
 	// the invoice can be resent once the user is fixed, instead of marking it
@@ -530,14 +504,11 @@ async function processSubscriptionPaymentSuccess(tx, webhook) {
 	}
 
 	// The subscription this invoice pays, with its current plan
-	const subscription = await tx.subscription.findUnique({
-		where: {
-			lemonSqueezyId: String(subscriptionId),
-		},
-		include: {
-			plan: true,
-		},
+	const subscription = await tx.orm.public.Subscription.where({
+		lemonSqueezyId: String(subscriptionId),
 	})
+		.include('plan')
+		.first()
 
 	if (!subscription) {
 		throw new Error(`Subscription ${subscriptionId} not found, process its subscription_created event and reprocess`)
@@ -561,9 +532,7 @@ async function processSubscriptionPaymentSuccess(tx, webhook) {
 				`Subscription ${subscriptionId}: plan change not processed yet, resend this invoice after its plan change (subscription_updated or subscription_plan_changed) event`
 			)
 		}
-		const oldPlan = await tx.plan.findUnique({
-			where: { id: subscription.oldPlanId },
-		})
+		const oldPlan = await tx.orm.public.Plan.where({ id: subscription.oldPlanId }).first()
 		const extraCredits = oldPlan ? Math.max(0, packageSize - (oldPlan.packageSize ?? 0)) : 0
 
 		if (extraCredits > 0) {
@@ -578,12 +547,12 @@ async function processSubscriptionPaymentSuccess(tx, webhook) {
 	}
 
 	if (subscription.oldPlanId) {
-		await tx.subscription.update({
-			where: {
+		requireRow(
+			await tx.orm.public.Subscription.where({
 				lemonSqueezyId: String(subscriptionId),
-			},
-			data: { oldPlanId: null },
-		})
+			}).updateFirst({ oldPlanId: null }),
+			'Subscription'
+		)
 	}
 	return credited
 }
@@ -599,14 +568,11 @@ async function processSubscriptionPlanChanged(tx, webhook) {
 	}
 
 	// Get the user's current subscription
-	const subscription = await tx.subscription.findFirst({
-		where: {
-			lemonSqueezyId: subscriptionId.toString(),
-		},
-		include: {
-			plan: true,
-		},
+	const subscription = await tx.orm.public.Subscription.where({
+		lemonSqueezyId: subscriptionId.toString(),
 	})
+		.include('plan')
+		.first()
 
 	if (!subscription) {
 		throw new Error(`Subscription ${subscriptionId} not found, process its subscription_created event and reprocess`)
@@ -614,11 +580,9 @@ async function processSubscriptionPlanChanged(tx, webhook) {
 
 	// Get the new plan associated with the variantId
 	const variantId = webhook.data.attributes.variant_id.toString()
-	const newPlan = await tx.plan.findUnique({
-		where: {
-			variantId: variantId,
-		},
-	})
+	const newPlan = await tx.orm.public.Plan.where({
+		variantId: variantId,
+	}).first()
 
 	if (!newPlan) {
 		throw new Error(`Plan not found for variant ${variantId}, sync the plans (/api/sync) and reprocess`)
@@ -632,33 +596,33 @@ async function processSubscriptionPlanChanged(tx, webhook) {
 	}
 
 	// Update the subscription with the new plan and the old plan
-	await tx.subscription.update({
-		data: {
+	requireRow(
+		await tx.orm.public.Subscription.where({
+			lemonSqueezyId: subscriptionId.toString(),
+		}).updateFirst({
 			oldPlanId: subscription.planId, // Save the old plan
 			statusFormatted: 'Active',
 			planId: newPlan.id,
 			status: 'active',
-		},
-		where: {
-			lemonSqueezyId: subscriptionId.toString(),
-		},
-	})
+		}),
+		'Subscription'
+	)
 	return subscriptionChange('plan-changed', { plan: planLabel(newPlan) })
 }
 
 // private function to process the webhook "subscription_resumed", to update the status of the subscription
 async function processSubscriptionResumed(tx, webhook) {
-	await tx.subscription.update({
-		data: {
+	requireRow(
+		await tx.orm.public.Subscription.where({
+			lemonSqueezyId: webhook.data.attributes.first_subscription_item.subscription_id.toString(),
+		}).updateFirst({
 			endsAt: webhook.data.attributes.ends_at,
 			statusFormatted: 'Active',
 			status: 'active',
 			isPaused: false,
-		},
-		where: {
-			lemonSqueezyId: webhook.data.attributes.first_subscription_item.subscription_id.toString(),
-		},
-	})
+		}),
+		'Subscription'
+	)
 	// the plan is not read here: its variant names it (see getPlanLabel)
 	return subscriptionChange('resumed', { variantId: webhook.data.attributes.variant_id })
 }
@@ -681,10 +645,9 @@ async function processSubscriptionUpdated(tx, webhook, event) {
 		return {}
 	}
 
-	const subscription = await tx.subscription.findUnique({
-		where: { lemonSqueezyId: subscriptionId },
-		include: { plan: true },
-	})
+	const subscription = await tx.orm.public.Subscription.where({ lemonSqueezyId: subscriptionId })
+		.include('plan')
+		.first()
 
 	if (!subscription) {
 		throw new Error(`Subscription ${subscriptionId} not found, process its subscription_created event and reprocess`)
@@ -695,9 +658,7 @@ async function processSubscriptionUpdated(tx, webhook, event) {
 		return { outcome: statusChange(webhook, subscription) }
 	}
 
-	const newPlan = await tx.plan.findUnique({
-		where: { variantId: String(variantId) },
-	})
+	const newPlan = await tx.orm.public.Plan.where({ variantId: String(variantId) }).first()
 
 	if (!newPlan) {
 		throw new Error(`Plan not found for variant ${variantId}, sync the plans (/api/sync) and reprocess`)
@@ -710,10 +671,13 @@ async function processSubscriptionUpdated(tx, webhook, event) {
 		return {}
 	}
 
-	await tx.subscription.update({
-		data: { oldPlanId: subscription.planId, planId: newPlan.id },
-		where: { lemonSqueezyId: subscriptionId },
-	})
+	requireRow(
+		await tx.orm.public.Subscription.where({ lemonSqueezyId: subscriptionId }).updateFirst({
+			oldPlanId: subscription.planId,
+			planId: newPlan.id,
+		}),
+		'Subscription'
+	)
 
 	logger.info(`subscription ${subscriptionId}: plan ${subscription.planId} -> ${newPlan.id}`)
 	return {
@@ -733,12 +697,17 @@ function purchase(kind, reason, credits, plan) {
 
 async function recordProcessingError(id, error) {
 	try {
-		await prisma.webhookEvent.update({
-			data: { processingError: String(error.message ?? error) },
-			where: { id: id },
-		})
+		requireRow(
+			await db.orm.public.WebhookEvent.where({ id: id }).updateFirst({
+				processingError: String(error.message ?? error),
+			}),
+			'WebhookEvent'
+		)
 	} catch (updateError) {
-		console.error(`webhook ${id}: processing error not recorded:`, updateError.code ?? updateError.name)
+		console.error(
+			`webhook ${id}: processing error not recorded:`,
+			updateError.code ?? updateError.sqlState ?? updateError.name
+		)
 	}
 }
 

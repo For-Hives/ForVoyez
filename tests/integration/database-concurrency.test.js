@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { auth } from '@clerk/nextjs/server'
+import { all } from '@prisma/orm-postgres/orm-client'
 import { Client } from 'pg'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createUser } from '@/app/actions/app/createUser'
@@ -7,7 +8,7 @@ import { createToken, deleteToken, getAllToken } from '@/app/actions/tokens/Toke
 import { GET } from '@/app/api/tokens/route'
 import { hashApiKey, previewApiKey } from '@/helpers/apiKey'
 import { chargeOneCredit, findActiveApiToken, getUsageByToken, NoCreditsLeftError } from '@/services/database.service'
-import { prisma } from '@/services/prisma.service'
+import { closeDatabase, db } from '@/services/prisma.service'
 import { processWebhook, saveWebhooks } from '@/services/webhook.service'
 
 if (process.env.FORVOYEZ_INTEGRATION_DATABASE !== 'disposable') {
@@ -18,19 +19,28 @@ vi.mock('@clerk/nextjs/server')
 vi.mock('@/services/serverAnalytics.service')
 
 beforeEach(async () => {
-	await prisma.webhookEvent.deleteMany()
-	await prisma.subscription.deleteMany()
-	await prisma.plan.deleteMany()
-	await prisma.usage.deleteMany()
-	await prisma.token.deleteMany()
-	await prisma.user.deleteMany()
+	await db.orm.public.WebhookEvent.where(all()).deleteAll()
+	await db.orm.public.Subscription.where(all()).deleteAll()
+	await db.orm.public.Plan.where(all()).deleteAll()
+	await db.orm.public.Usage.where(all()).deleteAll()
+	await db.orm.public.Token.where(all()).deleteAll()
+	await db.orm.public.User.where(all()).deleteAll()
 	auth.mockResolvedValue({ userId: 'owner' })
 })
-afterAll(() => prisma.$disconnect())
+afterAll(() => closeDatabase())
+
+async function count(model, where = {}) {
+	const { total } = await db.orm.public[model].where(where).aggregate(row => ({ total: row.count() }))
+	return total
+}
 
 describe('real PostgreSQL concurrency and authorization', () => {
 	it('installs all dashboard query indexes in PostgreSQL', async () => {
-		const indexes = await prisma.$queryRaw`SELECT indexname FROM pg_indexes WHERE schemaname = 'public'`
+		const indexes = await db.query(
+			db.raw.sql`SELECT indexname::text FROM pg_indexes WHERE schemaname = 'public'`
+				.returnsRow({ indexname: 'pg/text@1' })
+				.build()
+		)
 		expect(indexes.map(index => index.indexname)).toEqual(
 			expect.arrayContaining([
 				'Token_userId_expiredAt_idx',
@@ -46,7 +56,7 @@ describe('real PostgreSQL concurrency and authorization', () => {
 		// one account, one sign-up: only the request that inserted the row says so
 		expect(answers.filter(answer => answer.created)).toEqual([{ created: true }])
 		expect(answers.filter(answer => !answer.created)).toEqual(Array(11).fill({ created: false }))
-		expect(await prisma.user.count()).toBe(1)
+		expect(await count('User')).toBe(1)
 		expect(await createUser()).toEqual({ created: false })
 	})
 
@@ -55,29 +65,29 @@ describe('real PostgreSQL concurrency and authorization', () => {
 			meta: { event_name: 'order_created', custom_data: { user_id: 'owner' } },
 			data: { id: 'order-1', type: 'orders', attributes: { customer_id: 42 } },
 		})
-		await prisma.user.update({ where: { clerkId: 'owner' }, data: { credits: 50 } })
-		const before = await prisma.user.findUnique({ where: { clerkId: 'owner' } })
+		await db.orm.public.User.where({ clerkId: 'owner' }).updateFirst({ credits: 50 })
+		const before = await db.orm.public.User.where({ clerkId: 'owner' }).first()
 
 		expect(await createUser()).toEqual({ created: false })
-		expect(await prisma.user.findUnique({ where: { clerkId: 'owner' } })).toEqual(before)
+		expect(await db.orm.public.User.where({ clerkId: 'owner' }).first()).toEqual(before)
 		expect(before).toMatchObject({ customerId: 42, credits: 50 })
 	})
 
 	it('keeps a user created by the dashboard as it is when a webhook arrives', async () => {
 		expect(await createUser()).toEqual({ created: true })
-		await prisma.user.update({ where: { clerkId: 'owner' }, data: { credits: 7 } })
-		const before = await prisma.user.findUnique({ where: { clerkId: 'owner' } })
+		await db.orm.public.User.where({ clerkId: 'owner' }).updateFirst({ credits: 7 })
+		const before = await db.orm.public.User.where({ clerkId: 'owner' }).first()
 
 		await saveWebhooks({
 			meta: { event_name: 'order_created', custom_data: { user_id: 'owner' } },
 			data: { id: 'order-1', type: 'orders', attributes: { customer_id: 42 } },
 		})
-		expect(await prisma.user.findUnique({ where: { clerkId: 'owner' } })).toEqual(before)
-		expect(await prisma.user.count()).toBe(1)
+		expect(await db.orm.public.User.where({ clerkId: 'owner' }).first()).toEqual(before)
+		expect(await count('User')).toBe(1)
 	})
 
 	it('spends a single credit once across concurrent requests', async () => {
-		await prisma.user.create({ data: { clerkId: 'owner', credits: 1 } })
+		await db.orm.public.User.create({ clerkId: 'owner', credits: 1 })
 		const work = vi.fn().mockResolvedValue('generated')
 		const results = await Promise.allSettled(
 			Array.from({ length: 8 }, () => chargeOneCredit('owner', { reason: 'integration test' }, work))
@@ -86,28 +96,26 @@ describe('real PostgreSQL concurrency and authorization', () => {
 		const rejected = results.filter(result => result.status === 'rejected')
 		expect(rejected.every(result => result.reason instanceof NoCreditsLeftError)).toBe(true)
 		expect(work).toHaveBeenCalledTimes(1)
-		expect((await prisma.user.findUnique({ where: { clerkId: 'owner' } })).credits).toBe(0)
-		expect(await prisma.usage.count()).toBe(1)
+		expect((await db.orm.public.User.where({ clerkId: 'owner' }).first()).credits).toBe(0)
+		expect(await count('Usage')).toBe(1)
 	})
 
 	it('refunds failed work and writes no usage entry', async () => {
-		await prisma.user.create({ data: { clerkId: 'owner', credits: 1 } })
+		await db.orm.public.User.create({ clerkId: 'owner', credits: 1 })
 		await expect(
 			chargeOneCredit('owner', { reason: 'integration test' }, () => Promise.reject(new Error('provider unavailable')))
 		).rejects.toThrow('provider unavailable')
-		expect((await prisma.user.findUnique({ where: { clerkId: 'owner' } })).credits).toBe(1)
-		expect(await prisma.usage.count()).toBe(0)
+		expect((await db.orm.public.User.where({ clerkId: 'owner' }).first()).credits).toBe(1)
+		expect(await count('Usage')).toBe(0)
 	})
 
 	it('revokes a deleted token and prevents another user from deleting it', async () => {
-		await prisma.user.create({ data: { clerkId: 'owner' } })
-		const token = await prisma.token.create({
-			data: {
-				userId: 'owner',
-				jwtHash: hashApiKey('real-db-token'),
-				name: 'test',
-				expiredAt: new Date(Date.now() + 60000),
-			},
+		await db.orm.public.User.create({ clerkId: 'owner' })
+		const token = await db.orm.public.Token.create({
+			userId: 'owner',
+			jwtHash: hashApiKey('real-db-token'),
+			name: 'test',
+			expiredAt: new Date(Date.now() + 60000),
 		})
 		expect(await findActiveApiToken('real-db-token', 'other')).toBeNull()
 		auth.mockResolvedValue({ userId: 'other' })
@@ -119,13 +127,16 @@ describe('real PostgreSQL concurrency and authorization', () => {
 	})
 
 	it('aggregates reserved JavaScript property names as ordinary token names', async () => {
-		await prisma.user.create({ data: { clerkId: 'owner' } })
+		await db.orm.public.User.create({ clerkId: 'owner' })
 		await Promise.all(
 			['__proto__', 'constructor', 'toString'].map(async name => {
-				const token = await prisma.token.create({
-					data: { userId: 'owner', jwtHash: hashApiKey(name), name, expiredAt: new Date(Date.now() + 60000) },
+				const token = await db.orm.public.Token.create({
+					userId: 'owner',
+					jwtHash: hashApiKey(name),
+					name,
+					expiredAt: new Date(Date.now() + 60000),
 				})
-				await prisma.usage.create({ data: { userId: 'owner', tokenId: token.id, used: -1 } })
+				await db.orm.public.Usage.create({ userId: 'owner', tokenId: token.id, used: -1 })
 			})
 		)
 		expect(await getUsageByToken()).toEqual(
@@ -137,8 +148,12 @@ describe('real PostgreSQL concurrency and authorization', () => {
 		)
 	})
 	it('stores concurrent first webhook deliveries and credits their order only once', async () => {
-		await prisma.plan.create({
-			data: { name: 'Refill', productId: 'product', variantId: 'pack', price: 100, packageSize: 50 },
+		await db.orm.public.Plan.create({
+			name: 'Refill',
+			productId: 'product',
+			variantId: 'pack',
+			price: 100,
+			packageSize: 50,
 		})
 		const payload = {
 			meta: { event_name: 'order_created', custom_data: { user_id: 'owner' } },
@@ -150,9 +165,9 @@ describe('real PostgreSQL concurrency and authorization', () => {
 		}
 		const ids = await Promise.all(Array.from({ length: 6 }, () => saveWebhooks(payload)))
 		expect(await Promise.all(ids.map(id => processWebhook(id)))).toEqual(Array(6).fill(true))
-		expect((await prisma.user.findUnique({ where: { clerkId: 'owner' } })).credits).toBe(50)
-		expect(await prisma.usage.count()).toBe(1)
-		expect(await prisma.webhookEvent.count({ where: { processed: true } })).toBe(6)
+		expect((await db.orm.public.User.where({ clerkId: 'owner' }).first()).credits).toBe(50)
+		expect(await count('Usage')).toBe(1)
+		expect(await count('WebhookEvent', { processed: true })).toBe(6)
 	})
 })
 
@@ -160,14 +175,22 @@ describe('API keys kept only as a hash', () => {
 	const expiredAt = new Date(Date.now() + 10 * 365 * 24 * 60 * 60 * 1000)
 
 	// Whole rows, whatever the Prisma client knows of them.
-	const readRows = () => prisma.$queryRaw`SELECT * FROM "Token" ORDER BY "id"`
+	async function readRows() {
+		const client = new Client({ connectionString: process.env.DATABASE_URL })
+		await client.connect()
+		try {
+			return (await client.query('SELECT * FROM "Token" ORDER BY "id"')).rows
+		} finally {
+			await client.end()
+		}
+	}
 
 	const callApi = jwt =>
 		GET(new Request('https://forvoyez.com/api/tokens', { headers: { Authorization: `Bearer ${jwt}` } }))
 
 	beforeEach(async () => {
 		vi.stubEnv('JWT_SECRET', 'test-only-secret-with-at-least-32-bytes')
-		await prisma.user.create({ data: { clerkId: 'owner', credits: 3 } })
+		await db.orm.public.User.create({ clerkId: 'owner', credits: 3 })
 	})
 	afterEach(() => vi.unstubAllEnvs())
 

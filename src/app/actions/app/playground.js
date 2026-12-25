@@ -12,7 +12,7 @@ import {
 	ImageTooLargeError,
 	UnsupportedImageError,
 } from '@/services/imageDescription.service'
-import { prisma } from '@/services/prisma.service'
+import { db } from '@/services/prisma.service'
 
 export async function describePlaygroundAction(formData) {
 	// the session the Clerk proxy verified: no call to the Clerk API
@@ -23,11 +23,7 @@ export async function describePlaygroundAction(formData) {
 		throw new Error('Unauthorized')
 	}
 
-	const userData = await prisma.user.findUnique({
-		where: {
-			clerkId: userId,
-		},
-	})
+	const userData = await db.orm.public.User.where({ clerkId: userId }).first()
 
 	// no DB row yet (createUser not run) means no credit either
 	if (!userData || userData.credits <= 0) {

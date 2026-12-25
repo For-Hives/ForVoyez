@@ -6,9 +6,10 @@ import { hashApiKey } from '@/helpers/apiKey'
 import { DescriptionTooLongError } from '@/helpers/describeInput'
 import { forEachInSequence } from '@/helpers/forEachInSequence'
 import { createRateLimiter } from '@/helpers/rateLimit'
+import { requireRow } from '@/helpers/requireRow'
 import { getVariant, listPrice, listProducts } from '@/services/lemonsqueezy.service'
 import { logger } from '@/services/logger.service'
-import { prisma } from '@/services/prisma.service'
+import { db } from '@/services/prisma.service'
 
 import 'server-only'
 
@@ -57,18 +58,14 @@ export async function chargeOneCredit(userId, { tokenId = null, reason }, work) 
 		throw new TooManyTooLongDescriptionsError()
 	}
 
-	const [reservation, userAfterReservation] = await prisma.$transaction([
-		prisma.user.updateMany({
-			where: { credits: { gte: 1 }, clerkId: userId },
-			data: { credits: { decrement: 1 } },
-		}),
-		prisma.user.findUnique({
-			where: { clerkId: userId },
-			select: { credits: true },
-		}),
+	const [reserved, userAfterReservation] = await db.transaction(async tx => [
+		await tx.orm.public.User.where({ clerkId: userId })
+			.where(user => user.credits.gte(1))
+			.updateAndCount((user, { fns }) => ({ credits: fns.subtract(user.credits, 1) })),
+		await tx.orm.public.User.where({ clerkId: userId }).select('credits').first(),
 	])
 
-	if (reservation.count === 0) {
+	if (reserved === 0) {
 		throw new NoCreditsLeftError()
 	}
 
@@ -85,15 +82,13 @@ export async function chargeOneCredit(userId, { tokenId = null, reason }, work) 
 	// the balance right after this request's reservation.
 	const currentCredits = userAfterReservation.credits
 	try {
-		await prisma.usage.create({
-			data: {
-				previousCredits: currentCredits + 1,
-				currentCredits,
-				userId: userId,
-				used: -1,
-				tokenId,
-				reason,
-			},
+		await db.orm.public.Usage.create({
+			previousCredits: currentCredits + 1,
+			currentCredits,
+			userId: userId,
+			used: -1,
+			tokenId,
+			reason,
 		})
 	} catch (error) {
 		// The work succeeded and the credit is spent: do not fail the request
@@ -106,8 +101,8 @@ export async function chargeOneCredit(userId, { tokenId = null, reason }, work) 
 }
 
 // The Token row of an API key, found by its hash: the key itself is not stored.
-async function findTokenByKey(jwt, db = prisma) {
-	return await db.token.findUnique({ where: { jwtHash: hashApiKey(jwt) } })
+async function findTokenByKey(jwt, client = db) {
+	return await client.orm.public.Token.where({ jwtHash: hashApiKey(jwt) }).first()
 }
 
 // Function to find the API token behind a verified JWT. Returns the Token row
@@ -136,9 +131,7 @@ export async function findActiveApiToken(jwt, userId) {
 export async function getCreditsFromUserId() {
 	const user = await getCurrentUser()
 
-	const connectedUser = await prisma.user.findFirst({
-		where: { clerkId: user.id },
-	})
+	const connectedUser = await db.orm.public.User.where({ clerkId: user.id }).first()
 
 	return connectedUser?.credits ?? 0
 }
@@ -164,22 +157,19 @@ export async function getCurrentUser() {
 // Function to retrieve the customer ID for the authenticated user
 export async function getCustomerIdFromUser() {
 	const user = await getCurrentUser()
-	const userPrisma = await prisma.user.findUnique({
-		select: { customerId: true },
-		where: { clerkId: user.id },
-	})
+	const userPrisma = await db.orm.public.User.where({ clerkId: user.id }).select('customerId').first()
 
 	if (!userPrisma?.customerId) {
-		const subscriptionClient = await prisma.subscription.findFirst({
-			where: { userId: user.id },
-		})
+		const subscriptionClient = await db.orm.public.Subscription.where({ userId: user.id }).first()
 		if (!subscriptionClient?.customerId) {
 			return null
 		}
-		await prisma.user.update({
-			data: { customerId: Number(subscriptionClient.customerId) },
-			where: { clerkId: subscriptionClient.userId },
-		})
+		requireRow(
+			await db.orm.public.User.where({ clerkId: subscriptionClient.userId }).updateFirst({
+				customerId: Number(subscriptionClient.customerId),
+			}),
+			'User'
+		)
 		return subscriptionClient.customerId
 	}
 	return userPrisma?.customerId ?? null
@@ -187,7 +177,7 @@ export async function getCustomerIdFromUser() {
 
 // Function to retrieve plans from the database
 export async function getPlans(filter = null) {
-	const plans = await prisma.plan.findMany()
+	const plans = await db.orm.public.Plan.all()
 	if (filter) {
 		return plans.filter(plan => plan.billingCycle === filter)
 	}
@@ -198,10 +188,7 @@ export async function getPlans(filter = null) {
 export async function getSubscriptionFromUserId() {
 	const user = await getCurrentUser()
 
-	return prisma.subscription.findFirst({
-		where: { userId: user.id },
-		include: { plan: true },
-	})
+	return db.orm.public.Subscription.where({ userId: user.id }).include('plan').first()
 }
 
 // Function to retrieve API usage by token for the authenticated user
@@ -210,10 +197,10 @@ export async function getUsageByToken() {
 
 	// only the charged operations (used: -1): purchases and renewals add credits
 	// without a token and are not "Playground" uses
-	const usageData = await prisma.usage.findMany({
-		where: { userId: user.id, used: { lt: 0 } },
-		include: { token: true },
-	})
+	const usageData = await db.orm.public.Usage.where({ userId: user.id })
+		.where(usage => usage.used.lt(0))
+		.include('token')
+		.all()
 
 	const usageByToken = usageData.reduce((acc, usage) => {
 		const tokenName = usage.token?.name ?? 'Playground'
@@ -230,10 +217,9 @@ export async function getUsageByToken() {
 export async function getUsageForUser() {
 	const user = await getCurrentUser()
 
-	const usageData = await prisma.usage.findMany({
-		where: { userId: user.id },
-		orderBy: { usedAt: 'asc' },
-	})
+	const usageData = await db.orm.public.Usage.where({ userId: user.id })
+		.orderBy(usage => usage.usedAt.asc())
+		.all()
 
 	const hourlyCreditsLeft = {}
 
@@ -262,11 +248,7 @@ export async function syncPlans() {
 			console.error('Variant ID is undefined for variant:', variant)
 			return
 		}
-		await prisma.plan.upsert({
-			where: { variantId: variant.variantId },
-			update: variant,
-			create: variant,
-		})
+		await db.orm.public.Plan.upsert({ conflictOn: ['variantId'], update: variant, create: variant })
 	}
 
 	try {
@@ -364,54 +346,52 @@ export async function syncPlans() {
 
 // Function to add (or remove, when negative) credits for the specified user.
 // The balance change is a single atomic `credits = credits + n` update. Pass
-// a transaction client as `db` to commit the credits and their Usage row
+// a transaction as `client` to commit the credits and their Usage row
 // together with other writes (see processWebhook).
-export async function updateCredits(userId, credits, tokenJwt, reason, db = prisma) {
+export async function updateCredits(userId, credits, tokenJwt, reason, client = db) {
 	if (!Number.isSafeInteger(credits)) {
 		throw new Error('Invalid credits value')
 	}
 
-	const user = await db.user.findUnique({
-		where: { clerkId: userId },
-		select: { clerkId: true },
-	})
+	const user = await client.orm.public.User.where({ clerkId: userId }).select('clerkId').first()
 
 	if (!user) {
 		throw new Error('User not found')
 	}
 
-	const updatedUser = await db.user.update({
-		data: { credits: { increment: credits } },
-		where: { clerkId: userId },
-		select: { credits: true },
-	})
+	const updatedUser = requireRow(
+		await client.orm.public.User.where({ clerkId: userId })
+			.select('credits')
+			.updateFirst((row, { fns }) => ({ credits: fns.add(row.credits, credits) })),
+		'User'
+	)
 
 	const currentCredits = updatedUser.credits
 	const previousCredits = currentCredits - credits
 
 	let token = null
 	if (tokenJwt) {
-		token = await findTokenByKey(tokenJwt, db)
+		token = await findTokenByKey(tokenJwt, client)
 	}
 
-	await db.usage.create({
-		data: {
-			previousCredits: previousCredits,
-			currentCredits: currentCredits,
-			tokenId: token?.id,
-			userId: userId,
-			used: credits,
-			reason,
-		},
+	await client.orm.public.Usage.create({
+		previousCredits: previousCredits,
+		currentCredits: currentCredits,
+		tokenId: token?.id,
+		userId: userId,
+		used: credits,
+		reason,
 	})
 }
 
 async function refundOneCredit(userId) {
 	try {
-		await prisma.user.update({
-			data: { credits: { increment: 1 } },
-			where: { clerkId: userId },
-		})
+		requireRow(
+			await db.orm.public.User.where({ clerkId: userId }).updateFirst((user, { fns }) => ({
+				credits: fns.add(user.credits, 1),
+			})),
+			'User'
+		)
 	} catch (error) {
 		console.error(`Failed to refund 1 credit to user ${userId}:`, error.message)
 	}

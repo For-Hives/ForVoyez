@@ -43,8 +43,8 @@ describe('describe API', () => {
 		vi.resetAllMocks()
 		consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 		consoleInfo = vi.spyOn(logger, 'info').mockImplementation(() => {})
-		// batch transactions resolve their queries in order
-		prisma.$transaction.mockImplementation(queries => Promise.all(queries))
+		// the transaction runs on the same mock
+		prisma.$transaction.mockImplementation(callback => callback(prisma))
 	})
 
 	afterEach(() => {

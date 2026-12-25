@@ -1,24 +1,16 @@
-import { defineConfig } from 'prisma/config'
+import { defineConfig, postgres16, postgresDriver, prisma7Schema } from '@prisma/orm-postgres/config'
+import { definePrismaConfig } from 'prisma/config'
 
-// Prisma 7 no longer loads `.env` on its own. Keep the Prisma 6 behaviour
-// (read `./.env` when it exists) without depending on `dotenv`, which is not
-// installed in production images. Variables already set in the environment
-// (CI, Docker, Coolify) always win.
-try {
-	process.loadEnvFile()
-} catch {
-	// no .env file: rely on the real environment
-}
-
-export default defineConfig({
-	migrations: {
-		seed: 'node prisma/seed.js',
-		path: 'prisma/migrations',
-	},
-	datasource: {
-		// `prisma generate` (run by `pnpm build`) works without a database URL,
-		// so read it directly instead of using env(), which throws when unset.
-		url: process.env.DATABASE_URL,
-	},
-	schema: 'prisma/schema.prisma',
+// Prisma 8: only `prisma contract emit`, which reads prisma/schema.prisma and
+// writes src/prisma/contract.json and contract.d.ts for the client of
+// src/services/prisma.service.js. The migrations stay with the Prisma 7 CLI
+// (`prisma7`, see prisma7.config.ts): do not run `prisma db migrate`,
+// `db update` or `db sign`, they would write their own history in the database.
+export default definePrismaConfig({
+	orm: defineConfig({
+		contract: prisma7Schema('prisma/schema.prisma', {
+			requiredCapabilities: [...postgres16, ...postgresDriver],
+		}),
+		output: 'src/prisma',
+	}),
 })

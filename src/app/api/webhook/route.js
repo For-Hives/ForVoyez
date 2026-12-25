@@ -63,7 +63,7 @@ export async function POST(request) {
 		}
 		// never log the body: it contains the customer's name and email (and
 		// Prisma/JSON errors can quote it), so only log the error kind
-		console.error('Webhook error:', error.code ?? error.name)
+		console.error('Webhook error:', error.code ?? error.sqlState ?? error.name)
 		return new Response('Webhook error', {
 			status: 500,
 		})
@@ -82,7 +82,7 @@ export async function POST(request) {
 	} catch (error) {
 		// processWebhook records processing errors itself: this one could not
 		// even be recorded (database unreachable...)
-		console.error(`webhook ${webhookId} (${eventName}) error:`, error.code ?? error.name)
+		console.error(`webhook ${webhookId} (${eventName}) error:`, error.code ?? error.sqlState ?? error.name)
 	}
 
 	if (!processed) {

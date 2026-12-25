@@ -86,13 +86,7 @@ beforeEach(() => {
 		jwt: JWT,
 	})
 	prisma.user.findUnique.mockResolvedValueOnce({ clerkId: 'user_a', credits: 5 }).mockResolvedValueOnce({ credits: 4 })
-	prisma.user.findFirst.mockResolvedValue({
-		createdAt: new Date('2025-06-01T00:00:00.000Z'),
-		clerkId: 'user_a',
-		Subscription: [],
-		credits: 42,
-	})
-	prisma.$transaction.mockImplementation(queries => Promise.all(queries))
+	prisma.$transaction.mockImplementation(callback => callback(prisma))
 	prisma.user.updateMany.mockResolvedValue({ count: 1 })
 	blobToBase64.mockResolvedValue('base64ImageString')
 	getImageDescription.mockResolvedValue(DESCRIPTION)
@@ -366,6 +360,16 @@ describe('POST /api/describe answers first', () => {
 })
 
 describe('GET /api/tokens server event', () => {
+	beforeEach(() => {
+		prisma.user.findUnique.mockReset()
+		prisma.user.findUnique.mockResolvedValue({
+			createdAt: new Date('2025-06-01T00:00:00.000Z'),
+			clerkId: 'user_a',
+			Subscription: [],
+			credits: 42,
+		})
+	})
+
 	it('reports a key check by the WordPress plugin, without anything about the account', async () => {
 		const response = await GET(
 			tokensRequest({ headers: { 'User-Agent': 'WordPress/6.8.1; https://customer-site.example' } })
@@ -421,7 +425,7 @@ describe('GET /api/tokens server event', () => {
 		[
 			'the user does not exist',
 			() => {
-				prisma.user.findFirst.mockResolvedValue(null)
+				prisma.user.findUnique.mockResolvedValue(null)
 				return tokensRequest()
 			},
 			404,
@@ -429,7 +433,7 @@ describe('GET /api/tokens server event', () => {
 		[
 			'the database is unreachable',
 			() => {
-				prisma.user.findFirst.mockRejectedValue(new Error('connect ECONNREFUSED db.internal:5432'))
+				prisma.user.findUnique.mockRejectedValue(new Error('connect ECONNREFUSED db.internal:5432'))
 				return tokensRequest()
 			},
 			500,

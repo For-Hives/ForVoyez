@@ -1,14 +1,14 @@
-import { prisma } from '@/services/prisma.service'
+import { db } from '@/services/prisma.service'
 import 'server-only'
 
 /** Preserve existing user data and recover a competing first insertion. */
 export async function ensureUser(create) {
-	const where = { clerkId: create.clerkId }
 	try {
-		return await prisma.user.upsert({ where, update: {}, create })
+		return await db.orm.public.User.upsert({ update: {}, create })
 	} catch (error) {
-		if (error.code !== 'P2002') throw error
-		const user = await prisma.user.findUnique({ where })
+		// 23505: PostgreSQL unique violation
+		if (error.sqlState !== '23505') throw error
+		const user = await db.orm.public.User.where({ clerkId: create.clerkId }).first()
 		if (!user) throw error
 		return user
 	}
@@ -24,6 +24,6 @@ export async function ensureUser(create) {
  * webhook of a payment) already exists here: `created` is false.
  */
 export async function createUserIfMissing(create) {
-	const { count } = await prisma.user.createMany({ data: [create], skipDuplicates: true })
+	const count = await db.orm.public.User.createAndCount([create], { onConflict: 'skip' })
 	return { created: count === 1 }
 }

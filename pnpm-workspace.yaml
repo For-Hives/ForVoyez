@@ -10,8 +10,9 @@ minimumReleaseAgeExclude:
 
 allowBuilds:
   "@clerk/shared": true
-  "@prisma/client": true
   "@prisma/engines": true
+  # brought by the Prisma 8 CLI; its binary comes from an optional dependency
+  esbuild: false
   prisma: true
   sharp: true
 
@@ -22,4 +23,6 @@ overrides:
   # @prisma/config 7.10.1 (latest Prisma 7) pins 3.20.0 exactly (GHSA-7589-6fvf-x4pw, fixed in 3.22.1). To remove when it depends on 3.22.1 or later.
   "@prisma/config>effect": 3.22.6
   # prisma 7.10.1 (latest Prisma 7) pins 3.24.4 exactly (GHSA-f763-mv98-7rv9, fixed in 3.25.0). To remove when it depends on 3.25.0 or later.
-  "prisma>mysql2": 3.27.0
+  "prisma@7>mysql2": 3.27.0
+  # @mapbox/node-pre-gyp 2.0.3 (Prisma 8 CLI, development only) asks for tar 7, which has 22 advisories fixed in 8.0.2 (GHSA-7c32-79xj-j3jp and others). To remove when it depends on tar 8.
+  "@mapbox/node-pre-gyp>tar": 8.1.12

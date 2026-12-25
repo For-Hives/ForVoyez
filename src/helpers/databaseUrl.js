@@ -3,11 +3,11 @@ import { isAbsolute, resolve } from 'node:path'
 import { callbackify } from 'node:util'
 import pg from 'pg'
 
-// Prisma 7 reaches PostgreSQL through node-postgres (`@prisma/adapter-pg`),
-// which reads DATABASE_URL differently from the Prisma 6 engine. This keeps
+// Prisma reaches PostgreSQL through node-postgres since Prisma 7, which reads DATABASE_URL differently from the Prisma 6 engine. This keeps
 // the Prisma 6 behaviour of the URL parameters a Prisma 6 DATABASE_URL may
 // carry, so the deployed URL keeps working unchanged after the upgrade:
-// - `schema`: ignored by node-postgres, passed to the adapter instead.
+// - `schema`: ignored by node-postgres. The Prisma 8 client names the schema of
+//   each table (`public`) in its queries: any other value is refused.
 // - `connect_timeout` (Prisma 6 default 5 s) and `pool_timeout` (10 s):
 //   node-postgres waits forever by default, so a database that is down would
 //   hang every request. It has a single timeout for both: the longer one.
@@ -34,11 +34,11 @@ const TLS_PARAMS = ['ssl', 'sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'sslac
 const NO_TLS_ERROR = 'The server does not support SSL connections'
 
 /**
- * Builds the `PrismaPg` arguments for a Prisma 6 style DATABASE_URL.
+ * Builds the node-postgres pool options for a Prisma 6 style DATABASE_URL.
  * @param {string | undefined} databaseUrl
- * @returns {{ poolConfig: import('pg').PoolConfig, options: { schema: string } | undefined }}
+ * @returns {import('pg').PoolConfig}
  */
-export function pgAdapterConfig(databaseUrl) {
+export function pgPoolConfig(databaseUrl) {
 	const params = searchParamsOf(databaseUrl)
 
 	const timeoutSeconds = Math.max(
@@ -61,7 +61,10 @@ export function pgAdapterConfig(databaseUrl) {
 	}
 
 	const schema = params?.get('schema')
-	return { options: schema ? { schema } : undefined, poolConfig }
+	if (schema && schema !== 'public') {
+		throw new Error('DATABASE_URL: only the PostgreSQL schema "public" is supported')
+	}
+	return poolConfig
 }
 
 /**

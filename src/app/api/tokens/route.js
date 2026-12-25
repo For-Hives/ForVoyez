@@ -1,6 +1,6 @@
 import { findActiveApiToken } from '@/services/database.service'
 import { verifyJwt } from '@/services/jwt.service'
-import { prisma } from '@/services/prisma.service'
+import { db } from '@/services/prisma.service'
 import { trackTokensCheck } from '@/services/serverAnalytics.service'
 
 /**
@@ -52,26 +52,15 @@ async function getAccount(request) {
 		}
 
 		// Get user, credits and subscription
-		const user = await prisma.user.findFirst({
-			include: {
-				Subscription: {
-					where: {
-						// Filter only active subscriptions
-						status: 'active',
-					},
-					orderBy: {
-						renewsAt: 'desc', // Get most recent subscription first
-					},
-					include: {
-						plan: true, // Include plan details
-					},
-					take: 1, // Limit to the most recent subscription
-				},
-			},
-			where: {
-				clerkId: payload.userId,
-			},
-		})
+		const user = await db.orm.public.User.where({ clerkId: payload.userId })
+			.include('Subscription', subscriptions =>
+				subscriptions
+					.where({ status: 'active' }) // Filter only active subscriptions
+					.orderBy(subscription => subscription.renewsAt.desc()) // Get most recent subscription first
+					.limit(1) // Limit to the most recent subscription
+					.include('plan')
+			)
+			.first()
 
 		if (!user) {
 			return privateJson({ error: 'User not found' }, { status: 404 })

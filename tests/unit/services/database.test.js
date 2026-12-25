@@ -346,7 +346,7 @@ describe('Database Service', () => {
 		const usage = { reason: 'test reason', tokenId: 'token-1' }
 
 		beforeEach(() => {
-			prisma.$transaction.mockImplementation(queries => Promise.all(queries))
+			prisma.$transaction.mockImplementation(callback => callback(prisma))
 		})
 
 		it('should reserve one credit with a conditional decrement, then record the usage', async () => {
@@ -679,7 +679,7 @@ describe('Database Service', () => {
 			const mockUser = { id: 'user123' }
 			const mockConnectedUser = { credits: 100 }
 			clerk.auth.mockResolvedValue({ userId: mockUser.id })
-			prisma.user.findFirst.mockResolvedValue(mockConnectedUser)
+			prisma.user.findUnique.mockResolvedValue(mockConnectedUser)
 
 			const credits = await getCreditsFromUserId()
 
@@ -749,9 +749,9 @@ describe('account data edge cases', () => {
 	})
 
 	it('returns zero for a missing account row, preserving genuine zero balances', async () => {
-		prisma.user.findFirst.mockResolvedValue(null)
+		prisma.user.findUnique.mockResolvedValue(null)
 		await expect(getCreditsFromUserId()).resolves.toBe(0)
-		prisma.user.findFirst.mockResolvedValue({ credits: 0 })
+		prisma.user.findUnique.mockResolvedValue({ credits: 0 })
 		await expect(getCreditsFromUserId()).resolves.toBe(0)
 	})
 
@@ -884,7 +884,7 @@ describe('provider and reservation error boundaries', () => {
 	it('preserves the original work error if its refund also fails', async () => {
 		const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
 		try {
-			prisma.$transaction.mockResolvedValue([{ count: 1 }, { credits: 0 }])
+			prisma.$transaction.mockResolvedValue([1, { credits: 0 }])
 			prisma.user.update.mockRejectedValue(new Error('database unavailable'))
 			const failure = new Error('provider failed')
 			await expect(chargeOneCredit('owner', { reason: 'test' }, () => Promise.reject(failure))).rejects.toBe(failure)

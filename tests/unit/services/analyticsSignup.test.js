@@ -28,7 +28,7 @@ function userTable(...rows) {
 				table.set(row.clerkId, { customerId: null, credits: 0, ...row })
 				count += 1
 			} else if (!skipDuplicates) {
-				throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
+				throw Object.assign(new Error('Unique constraint failed'), { sqlState: '23505' })
 			}
 		}
 		return { count }
@@ -189,7 +189,7 @@ describe('ensureUser', () => {
 	})
 
 	it('returns the existing user when another request wins the insertion race', async () => {
-		prisma.user.upsert.mockRejectedValue(Object.assign(new Error('duplicate'), { code: 'P2002' }))
+		prisma.user.upsert.mockRejectedValue(Object.assign(new Error('duplicate'), { sqlState: '23505' }))
 		prisma.user.findUnique.mockResolvedValue({ clerkId: 'user123' })
 
 		await expect(ensureUser({ clerkId: 'user123' })).resolves.toEqual({ clerkId: 'user123' })
@@ -200,7 +200,7 @@ describe('ensureUser', () => {
 		prisma.user.upsert.mockRejectedValue(new Error('connection failed'))
 		await expect(ensureUser({ clerkId: 'user123' })).rejects.toThrow('connection failed')
 		expect(prisma.user.findUnique).not.toHaveBeenCalled()
-		prisma.user.upsert.mockRejectedValue(Object.assign(new Error('duplicate'), { code: 'P2002' }))
+		prisma.user.upsert.mockRejectedValue(Object.assign(new Error('duplicate'), { sqlState: '23505' }))
 		prisma.user.findUnique.mockResolvedValue(null)
 		await expect(ensureUser({ clerkId: 'user123' })).rejects.toThrow('duplicate')
 	})
