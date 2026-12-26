@@ -38,7 +38,7 @@
 		"@clerk/nextjs": "7.15.3",
 		"@headlessui/react": "2.2.10",
 		"@heroicons/react": "2.2.0",
-		"@hookform/resolvers": "7.0.27",
+		"@hookform/resolvers": "7.0.29",
 		"@lemonsqueezy/lemonsqueezy.js": "4.0.0",
 		"@prisma/orm-family-sql": "8.0.1",
 		"@prisma/orm-framework": "8.0.1",
