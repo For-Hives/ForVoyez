@@ -205,8 +205,8 @@ importers:
         specifier: 2.2.0
         version: 2.2.0(react@19.3.1)
       '@hookform/resolvers':
-        specifier: 7.0.37
-        version: 7.0.37(@standard-schema/spec@1.1.0)(ajv@8.20.0)(arktype@2.2.10)(effect@4.2.0)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(typanion@3.14.0)(valibot@1.4.2(typescript@7.1.2))(yup@1.7.1)(zod@4.6.7)
+        specifier: 7.0.38
+        version: 7.0.38(@standard-schema/spec@1.1.0)(ajv@8.20.0)(arktype@2.2.10)(effect@4.2.0)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(typanion@3.14.0)(valibot@1.4.2(typescript@7.1.2))(yup@1.7.1)(zod@4.6.7)
       '@lemonsqueezy/lemonsqueezy.js':
         specifier: 4.0.0
         version: 4.0.0
@@ -841,8 +841,8 @@ packages:
     peerDependencies:
       react: '>= 16 || ^19.0.0-rc'
 
-  '@hookform/resolvers@7.0.37':
-    resolution: {integrity: sha512-VyFiY4uLCHhAfnBITCWR8TyqpMW64XCdQtKCupKw5EuqtGxd8juB+x6Z64krQLiFp/kJKej6zDQBTABCE4Ah/A==}
+  '@hookform/resolvers@7.0.38':
+    resolution: {integrity: sha512-RothYYKOOEw77dmDh1RUrvsJT4p3k9+cYQ2YRfpo/jC+JbOuY/J4yHPKsrSWhqBTrE1zqtLTphGQ9O7/9i92BQ==}
     peerDependencies:
       '@standard-schema/spec': ^1.0.0
       '@vinejs/vine': ^2.0.0 || ^3.0.0 || ^4.0.0
@@ -4885,7 +4885,7 @@ snapshots:
     dependencies:
       react: 19.3.1
 
-  '@hookform/resolvers@7.0.37(@standard-schema/spec@1.1.0)(ajv@8.20.0)(arktype@2.2.10)(effect@4.2.0)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(typanion@3.14.0)(valibot@1.4.2(typescript@7.1.2))(yup@1.7.1)(zod@4.6.7)':
+  '@hookform/resolvers@7.0.38(@standard-schema/spec@1.1.0)(ajv@8.20.0)(arktype@2.2.10)(effect@4.2.0)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(typanion@3.14.0)(valibot@1.4.2(typescript@7.1.2))(yup@1.7.1)(zod@4.6.7)':
     dependencies:
       '@standard-schema/utils': 0.3.0
       react-hook-form: 7.94.0(@types/react@19.3.4)(react@19.3.1)
