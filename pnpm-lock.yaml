@@ -253,8 +253,8 @@ importers:
         specifier: 14.1.2
         version: 14.1.2(debug@4.4.3)
       motion:
-        specifier: 15.0.4
-        version: 15.0.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 15.1.0
+        version: 15.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       next:
         specifier: 16.5.3
         version: 16.5.3(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3162,8 +3162,8 @@ packages:
     resolution: {integrity: sha512-ih1mhUKO67ZUiadFzRnVmvt++G5h/Cvz2+NBUrxB9ll8z89J3sTnvxRWFXPNttCUE0+XYUnWm8zrBx2xJ89J5g==}
     engines: {node: '>= 6'}
 
-  framer-motion@15.0.4:
-    resolution: {integrity: sha512-jWAu43qqeiIbLh0YRaDYcxr7mLtMb5qRiSOO6ugS4glDviqewonuEekWcvcGNPgp4kJcO9we28LA2aTsrETSFA==}
+  framer-motion@15.1.0:
+    resolution: {integrity: sha512-ciwcfC+ay/A7sgHUSGAlBszX4sR8GeNKT+hM02gLGsIt4CJQtebBUfYMfd9C6kz/L1fzUN90TLF4FTyK/DyMoA==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
@@ -3528,14 +3528,14 @@ packages:
     resolution: {integrity: sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==}
     engines: {node: '>=16 || 14 >=14.17'}
 
-  motion-dom@15.0.4:
-    resolution: {integrity: sha512-X4ujvtQveCD7lxEyiYFHubbv1WNZ+2Pwx6Hw9f5ldkd4rCE73Leute/BpryruTXjYJJRWlBYhDD9If+jziFlZg==}
+  motion-dom@15.1.0:
+    resolution: {integrity: sha512-JQyul+6ZblWW8PtusolfCCuYaF6Aq/HudS/8MqSRML5Kb0rAFJ1EOogz1VXYzuQ1ElJF4C+G1YLHoCvjp1vFcA==}
 
   motion-utils@15.0.4:
     resolution: {integrity: sha512-7yOerg8Y64CwhdN1Fke7QwLL2FUPDVWrLZuUKzMIqXet/+5fkV7fBi4w7mwpV1F9AwsMgc3cOfjrGncTV9D6vA==}
 
-  motion@15.0.4:
-    resolution: {integrity: sha512-Kj0yA6tfkgPfTYcufHU3w+O5a1YYlvtVZkhCsMH2wIs/5Pe1xh8gKbmNFbqEPmWGOscX/btk1edrjbYAUbsr8w==}
+  motion@15.1.0:
+    resolution: {integrity: sha512-XKVFDrDOKRy0mHsexOQnTHHH+803QkMudz2fx5n82ZBgDL9JC2ZabeWn4PIP6YJb4CfpIrDnfwQ6/C2Rj2v3Yg==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
@@ -6944,9 +6944,9 @@ snapshots:
       hasown: 2.0.4
       mime-types: 2.1.35
 
-  framer-motion@15.0.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  framer-motion@15.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
-      motion-dom: 15.0.4
+      motion-dom: 15.1.0
       motion-utils: 15.0.4
     optionalDependencies:
       react: 19.3.1
@@ -7253,15 +7253,15 @@ snapshots:
 
   minipass@7.1.3: {}
 
-  motion-dom@15.0.4:
+  motion-dom@15.1.0:
     dependencies:
       motion-utils: 15.0.4
 
   motion-utils@15.0.4: {}
 
-  motion@15.0.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  motion@15.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
-      framer-motion: 15.0.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      framer-motion: 15.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     optionalDependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
