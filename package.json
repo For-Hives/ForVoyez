@@ -87,7 +87,7 @@
 		"jsdom": "31.3.0",
 		"lint-staged": "17.7.1",
 		"postcss": "8.5.35",
-		"prisma": "8.0.1",
+		"prisma": "8.0.2",
 		"tailwindcss": "4.3.5",
 		"typescript": "7.1.2",
 		"vite": "8.4.6",
